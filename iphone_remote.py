@@ -620,6 +620,39 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             fg = "#51cf66"
         self.root.after(0, lambda: self.status_label.config(text=msg, foreground=fg))
 
+    def mount_ios_files(self):
+        mnt = os.path.expanduser("~/ios_mount")
+        os.makedirs(mnt, exist_ok=True)
+        udid = self.selected_udid.get()
+        bid = self._active_bundle_id() if hasattr(self, "_active_bundle_id") else ""
+        use_app = bool(bid) and messagebox.askyesno(
+            "Mount Mode",
+            f"Mount app sandbox for:\n{bid}\n\n(Click No to mount shared iPhone Media/DCIM instead)"
+        )
+        cmd = ["ifuse", mnt] + (["--documents", bid] if use_app else [])
+        if udid and udid != "No iOS devices found":
+            cmd.extend(["-u", udid])
+        self.update_status(f"Mounting iOS files to {mnt}...")
+        def worker():
+            try:
+                subprocess.run(["fusermount", "-u", mnt], capture_output=True)
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                if res.returncode == 0:
+                    self.update_status(f"Mounted iOS files at {mnt}")
+                    subprocess.Popen(["xdg-open", mnt], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                else:
+                    self.update_status(f"Mount failed: {res.stderr.strip() or res.stdout.strip()}")
+            except FileNotFoundError:
+                self.update_status("Error: ifuse not found in PATH.")
+            except Exception as e:
+                self.update_status(f"Mount error: {e}")
+        threading.Thread(target=worker, daemon=True).start()
+
+    def unmount_ios_files(self):
+        mnt = os.path.expanduser("~/ios_mount")
+        subprocess.run(["fusermount", "-u", mnt], capture_output=True)
+        self.update_status(f"Unmounted {mnt}")
+
     def on_close(self):
         self.is_closing = True
         self.auto_refresh.set(False)
@@ -639,6 +672,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     pr.terminate()
                 except Exception:
                     pass
+        subprocess.run(["fusermount", "-u", os.path.expanduser("~/ios_mount")], capture_output=True)
         self.root.quit()
         self.root.destroy()
 

@@ -93,6 +93,24 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertEqual(mock_popen.call_args[0][0][0], "pkexec")
             self.assertIn("tunneld", mock_popen.call_args[0][0])
 
+
+    def test_ifuse_mount_and_unmount(self):
+        self.app.selected_app.set("com.example.docs (Docs)")
+        with patch("iphone_remote.messagebox.askyesno", return_value=True), \
+             patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0)) as mock_run, \
+             patch("iphone_remote.subprocess.Popen") as mock_open, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.mount_ios_files()
+            ifuse_call = mock_run.call_args_list[-1][0][0]
+            self.assertEqual(ifuse_call[0], "ifuse")
+            self.assertIn("--documents", ifuse_call)
+            self.assertIn("com.example.docs", ifuse_call)
+            mock_open.assert_called_once()
+
+            self.app.unmount_ios_files()
+            self.assertEqual(mock_run.call_args[0][0][0], "fusermount")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

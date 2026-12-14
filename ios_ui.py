@@ -49,8 +49,10 @@ def build_ui(app):
     ttk.Button(p_grid, text="GPS Spoof", command=app.simulate_location_dialog).grid(row=0, column=1, sticky="ew", padx=2)
     ttk.Button(p_grid, text="Reboot", command=lambda: app.run_ios_tool("idevicediagnostics", ["restart"])).grid(row=0, column=2, sticky="ew", padx=2)
     ttk.Button(p_grid, text="Backup", command=app.backup_device_dialog).grid(row=0, column=3, sticky="ew", padx=2)
-    ttk.Button(p_grid, text="Crash Logs", command=app.pull_crash_logs).grid(row=1, column=0, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Shutdown", command=lambda: app.run_ios_tool("idevicediagnostics", ["shutdown"]) if messagebox.askyesno("Shutdown", "Power off iPhone?") else None).grid(row=1, column=2, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Mount Files", command=app.mount_ios_files).grid(row=1, column=0, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Unmount", command=app.unmount_ios_files).grid(row=1, column=1, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Crash Logs", command=app.pull_crash_logs).grid(row=1, column=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Shutdown", command=lambda: app.run_ios_tool("idevicediagnostics", ["shutdown"]) if messagebox.askyesno("Shutdown", "Power off iPhone?") else None).grid(row=1, column=3, sticky="ew", padx=2, pady=(4, 0))
 
     app_f = ttk.LabelFrame(app.tab_ctrl, text="iOS App & .IPA Manager")
     app_f.pack(fill="x", **pad)
