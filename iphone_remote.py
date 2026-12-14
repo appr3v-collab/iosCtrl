@@ -1206,6 +1206,28 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.update_status(f"Installing {os.path.basename(path)}...")
             self.run_ios_tool("ideviceinstaller", ["install", path], timeout=90)
 
+    def extract_app_icon(self):
+        bid = self._active_bundle_id()
+        if not bid:
+            self.update_status("Select or type a bundle ID first.")
+            return
+        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+        if not os.path.exists(pym):
+            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        out_png = os.path.join(os.getcwd(), f"{bid}_icon.png")
+        udid = self.selected_udid.get()
+        cmd = [pym, "springboard", "icon", bid, out_png]
+        if udid and udid != "No iOS devices found":
+            cmd.extend(["--udid", udid])
+        self.update_status(f"Extracting icon for {bid}...")
+        def worker():
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            if res.returncode == 0 and os.path.exists(out_png):
+                self.update_status(f"Saved icon: {os.path.basename(out_png)}")
+            else:
+                self.update_status(f"Icon error: {res.stderr.strip() or res.stdout.strip()}")
+        threading.Thread(target=worker, daemon=True).start()
+
     def uninstall_app(self):
         bid = self._active_bundle_id()
         if bid and messagebox.askyesno("Uninstall App", f"Uninstall {bid}?"):

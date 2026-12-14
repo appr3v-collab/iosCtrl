@@ -55,6 +55,7 @@ Run the application and test suite using the project virtual environment:
 
 ## 6. Screen Recording, Push Simulator & MDM Audit
 - **[Record] / [Stop Rec]:** Records the iPhone screen directly to `./iphone_rec_<timestamp>.mp4` via `pymobiledevice3 developer dvt screen-recording`.
+- **[App Icon] (SpringBoard Icon Extractor):** Extracts the high-resolution PNG icon (`pymobiledevice3 springboard icon`) for the selected bundle ID into `./<bundle_id>_icon.png`.
 - **[Send Push]:** Sends a simulated APNs push notification payload (`simulate-push`) to the selected bundle ID for testing notification behavior.
 - **[MDM / Activation]:** Audits ActivationState, `IsSupervised`, `HasCloudConfiguration`, and `BrickState` directly in the diagnostics output console.
 

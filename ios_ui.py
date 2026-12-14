@@ -86,7 +86,8 @@ def build_ui(app):
     ttk.Button(a2, text="Kill", command=lambda: app.launch_or_kill_app("kill")).grid(row=0, column=1, sticky="ew", padx=2)
     ttk.Button(a2, text="Install .IPA", command=app.install_ipa_dialog).grid(row=0, column=2, sticky="ew", padx=2)
     ttk.Button(a2, text="Uninstall", command=app.uninstall_app).grid(row=0, column=3, sticky="ew", padx=2)
-    ttk.Button(a2, text="Send Push", command=app.simulate_push_dialog).grid(row=1, column=0, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(a2, text="Send Push", command=app.simulate_push_dialog).grid(row=1, column=0, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(a2, text="App Icon", command=app.extract_app_icon).grid(row=1, column=1, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(a2, text="MDM / Activation", command=app.check_activation_mdm).grid(row=1, column=2, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
 
     diag_f = ttk.LabelFrame(app.tab_ctrl, text="Quick Diagnostics & CLI Runner")

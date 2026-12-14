@@ -347,6 +347,19 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("dark", mock_run.call_args[0][0])
             win.destroy()
 
+
+    def test_springboard_extract_app_icon(self):
+        self.app.selected_app.set("com.apple.mobilesafari (Safari)")
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="", stderr="")) as mock_run, \
+             patch("iphone_remote.os.path.exists", return_value=True), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.extract_app_icon()
+            cmd = mock_run.call_args[0][0]
+            self.assertIn("springboard", cmd)
+            self.assertIn("icon", cmd)
+            self.assertIn("com.apple.mobilesafari", cmd)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
