@@ -554,6 +554,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.is_closing = False
         self.after_ids = []
         self.syslog_proc = None
+        self.pcap_proc = None
+        self.pcap_file = None
         self.iproxy_procs = []
 
         self.native_theme = ttk.Style().theme_use()
@@ -718,6 +720,39 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ttk.Button(top_f, text="Kill PID", command=kill_selected).pack(side="right")
         refresh_procs()
 
+    def toggle_pcap_capture(self):
+        if self.pcap_proc:
+            try:
+                self.pcap_proc.terminate()
+                self.pcap_proc.wait(timeout=3)
+            except Exception:
+                pass
+            self.pcap_proc = None
+            if hasattr(self, "pcap_btn_var"):
+                self.pcap_btn_var.set("Capture PCAP")
+            saved = self.pcap_file
+            self.update_status(f"Saved PCAP: {os.path.basename(saved)}")
+            if saved and os.path.exists(saved) and messagebox.askyesno("Open in Wireshark", f"Saved {os.path.basename(saved)}.\nOpen in Wireshark now?"):
+                subprocess.Popen(["wireshark", saved], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+
+        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+        if not os.path.exists(pym):
+            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        out_pcap = os.path.join(os.getcwd(), f"ios_capture_{int(time.time())}.pcap")
+        udid = self.selected_udid.get()
+        cmd = [pym, "pcap", out_pcap]
+        if udid and udid != "No iOS devices found":
+            cmd.extend(["--udid", udid])
+        try:
+            self.pcap_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            self.pcap_file = out_pcap
+            if hasattr(self, "pcap_btn_var"):
+                self.pcap_btn_var.set("Stop PCAP")
+            self.update_status(f"Capturing USB packets -> {os.path.basename(out_pcap)}...")
+        except Exception as e:
+            self.update_status(f"PCAP error: {e}")
+
     def on_close(self):
         self.is_closing = True
         self.auto_refresh.set(False)
@@ -731,7 +766,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.save_config()
         except Exception:
             pass
-        for pr in [self.syslog_proc] + list(self.iproxy_procs):
+        for pr in [self.syslog_proc, self.pcap_proc] + list(self.iproxy_procs):
             if pr:
                 try:
                     pr.terminate()

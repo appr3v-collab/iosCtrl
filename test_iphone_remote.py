@@ -129,6 +129,23 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("sysmon", mock_run.call_args[0][0])
             win.destroy()
 
+
+    def test_usb_pcap_capture_toggle(self):
+        fake_proc = MagicMock()
+        with patch("iphone_remote.subprocess.Popen", return_value=fake_proc) as mock_popen, \
+             patch("iphone_remote.os.path.exists", return_value=True), \
+             patch("iphone_remote.messagebox.askyesno", return_value=True):
+            # Start capture
+            self.app.toggle_pcap_capture()
+            self.assertEqual(self.app.pcap_btn_var.get(), "Stop PCAP")
+            self.assertIn("pcap", mock_popen.call_args_list[0][0][0])
+
+            # Stop capture & launch Wireshark
+            self.app.toggle_pcap_capture()
+            fake_proc.terminate.assert_called_once()
+            self.assertEqual(self.app.pcap_btn_var.get(), "Capture PCAP")
+            self.assertEqual(mock_popen.call_args_list[-1][0][0][0], "wireshark")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

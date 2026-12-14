@@ -7,3 +7,4 @@ __pycache__/
 iphone_screen_*.png
 ios_crash_logs/
 *.ipa
+*.pcap
