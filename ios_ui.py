@@ -143,3 +143,27 @@ def attach_ifuse_browser_controls(app, parent):
     app.ifuse_unmount_btn = ttk.Button(box, text="Unmount", command=app.unmount_ifuse)
     app.ifuse_unmount_btn.pack(side=tk.LEFT)
     return box
+
+def attach_ipa_drop_target(app, widget):
+    """Attach tkinterdnd2 file-drop binding if available on the target widget."""
+    try:
+        widget.drop_target_register("DND_Files")
+        widget.dnd_bind("<<Drop>>", app.on_ipa_drop)
+        return True
+    except Exception:
+        return False
+
+def attach_backup_controls(app, parent):
+    import tkinter as tk
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.backup_dir_var = tk.StringVar(value="/tmp/iosctrl_backups")
+    app.full_backup_var = tk.BooleanVar(value=False)
+    ttk.Label(box, text="Backup Dir:").pack(side=tk.LEFT, padx=(0, 4))
+    app.backup_dir_entry = ttk.Entry(box, textvariable=app.backup_dir_var, width=22)
+    app.backup_dir_entry.pack(side=tk.LEFT, padx=(0, 4))
+    app.full_backup_chk = ttk.Checkbutton(box, text="Full", variable=app.full_backup_var)
+    app.full_backup_chk.pack(side=tk.LEFT, padx=(0, 4))
+    app.start_backup_btn = ttk.Button(box, text="Start Backup", command=app.start_ios_backup)
+    app.start_backup_btn.pack(side=tk.LEFT)
+    return box

@@ -670,3 +670,71 @@ class IfuseBrowserMixin:
                 self.set_status(f"Unmount failed: {err}", "error")
         except Exception as exc:
             self.set_status(f"Unmount error: {exc}", "error")
+
+class IpaSideloadMixin:
+    def on_ipa_drop(self, event):
+        import threading
+        from ios_core import IpaSideloadHelper
+        if getattr(self, "is_closing", False):
+            return
+        raw = getattr(event, "data", "") or ""
+        first_path = raw.split()[0] if raw.split() else ""
+        if not IpaSideloadHelper.is_valid_ipa_path(first_path):
+            self.set_status("Drop a valid .ipa file to sideload.", "error")
+            return
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        self.set_status(f"Installing {first_path}...", "busy")
+        threading.Thread(target=self._ipa_install_worker, args=(first_path, udid), daemon=True).start()
+
+    def _ipa_install_worker(self, ipa_path, udid):
+        import subprocess
+        from ios_core import IpaSideloadHelper
+        cmd = IpaSideloadHelper.build_install_command(ipa_path=ipa_path, udid=udid)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if proc.returncode == 0:
+                self._ui_call(lambda: self.set_status(f"Installed {ipa_path}", "ok"))
+                return
+            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            err = str(exc)
+        self._ui_call(lambda: self.set_status(f"IPA install failed: {err}", "error"))
+
+class BackupManagerMixin:
+    def start_ios_backup(self):
+        import os
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        backup_dir = self.backup_dir_var.get().strip() if hasattr(self, "backup_dir_var") else "/tmp/iosctrl_backups"
+        full_backup = bool(self.full_backup_var.get()) if hasattr(self, "full_backup_var") else False
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        os.makedirs(backup_dir, exist_ok=True)
+        if hasattr(self, "start_backup_btn"):
+            self.start_backup_btn.configure(state=tk.DISABLED)
+        self.set_status(f"Starting {'full ' if full_backup else ''}backup to {backup_dir}...", "busy")
+        threading.Thread(target=self._backup_worker, args=(backup_dir, udid, full_backup), daemon=True).start()
+
+    def _backup_worker(self, backup_dir, udid, full_backup):
+        import subprocess
+        from ios_core import BackupManagerHelper
+        cmd = BackupManagerHelper.build_backup_command(backup_dir=backup_dir, udid=udid, full_backup=full_backup)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            ok = proc.returncode == 0
+            msg = (proc.stdout or proc.stderr or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            ok, msg = False, str(exc)
+        self._ui_call(lambda: self._on_backup_complete(ok, msg))
+
+    def _on_backup_complete(self, ok, msg):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "start_backup_btn"):
+            self.start_backup_btn.configure(state=tk.NORMAL)
+        if ok:
+            self.set_status(f"Backup completed: {msg}", "ok")
+        else:
+            self.set_status(f"Backup failed: {msg}", "error")

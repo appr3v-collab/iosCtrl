@@ -38,3 +38,15 @@
 ### iOS Media & App Sandbox File Browser (`ifuse`)
 - Leave **Bundle ID** blank to mount iOS Media (DCIM/Downloads/Recordings), or enter a bundle ID to mount that app's `Documents` sandbox, then click **Mount & Open** to open it in the file manager.
 - Click **Unmount** (or unmount on close) to cleanly detach the filesystem.
+
+### Drag-and-Drop `.ipa` Sideloading
+- Drag an `.ipa` file onto the application window (when `tkinterdnd2` drop support is active) to install it via `ideviceinstaller install`.
+
+### Coverage & Headless Verification
+- Run headless tests and coverage with `/home/abbas/pyProjects/iosCtrl/.venv/bin/coverage run -m unittest discover -s /home/abbas/pyProjects/iosCtrl -p "test_*.py"` and `/home/abbas/pyProjects/iosCtrl/.venv/bin/coverage report -m`.
+
+### Mixin & Worker Unit Tests
+- Headless tests cover `WifiSyncMixin`, `DeviceNameInfoMixin`, `IfuseBrowserMixin`, and `IpaSideloadMixin` callbacks and worker paths without launching a GUI loop.
+
+### Backup Manager (`idevicebackup2`)
+- Choose a target **Backup Dir**, optionally check **Full**, and click **Start Backup** to run `idevicebackup2 backup` in the background.

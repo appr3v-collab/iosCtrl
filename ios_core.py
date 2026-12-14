@@ -258,3 +258,53 @@ class IfuseBrowserHelper:
         import shutil
         opener = shutil.which("xdg-open") or "xdg-open"
         return [opener, mountpoint]
+
+class IpaSideloadHelper:
+    """Stateless helpers for validating .ipa paths and building ideviceinstaller commands."""
+
+    @staticmethod
+    def is_valid_ipa_path(path: str) -> bool:
+        from pathlib import Path
+        p = Path(path.strip().strip("{}"))
+        return p.suffix.lower() == ".ipa" and p.is_file()
+
+    @staticmethod
+    def build_install_command(ipa_path: str, udid: str | None = None) -> list[str]:
+        import shutil
+        cleaned = ipa_path.strip().strip("{}")
+        installer_bin = shutil.which("ideviceinstaller") or "ideviceinstaller"
+        cmd = [installer_bin]
+        if udid:
+            cmd.extend(["-u", udid])
+        cmd.extend(["install", cleaned])
+        return cmd
+
+class BackupManagerHelper:
+    """Stateless helpers for iOS device backups via idevicebackup2."""
+
+    @staticmethod
+    def build_backup_command(
+        backup_dir: str,
+        udid: str | None = None,
+        full_backup: bool = False,
+    ) -> list[str]:
+        import shutil
+        bin_path = shutil.which("idevicebackup2") or "idevicebackup2"
+        cmd = [bin_path]
+        if udid:
+            cmd.extend(["-u", udid])
+        cmd.append("backup")
+        if full_backup:
+            cmd.append("--full")
+        cmd.append(backup_dir)
+        return cmd
+
+    @staticmethod
+    def build_info_command(backup_dir: str, udid: str | None = None) -> list[str]:
+        import shutil
+        bin_path = shutil.which("idevicebackup2") or "idevicebackup2"
+        cmd = [bin_path]
+        if udid:
+            cmd.extend(["-u", udid])
+        cmd.extend(["info", backup_dir])
+        return cmd

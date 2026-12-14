@@ -1,3 +1,4 @@
+from ios_core import DeviceNameInfoHelper, IfuseBrowserHelper, IpaSideloadHelper, VENV_PYMOBILEDEVICE3, WifiSyncHelper
 import os
 import tempfile
 import tkinter as tk
@@ -153,3 +154,117 @@ class TestIfuseBrowserHelper(unittest.TestCase):
     @patch("ios_core.shutil.which", side_effect=lambda name: "/usr/bin/fusermount" if name == "fusermount" else None)
     def test_build_unmount_command(self, _mock_which):
         self.assertEqual(IfuseBrowserHelper.build_unmount_command("/tmp/mnt"), ["fusermount", "-u", "/tmp/mnt"])
+
+class TestIpaSideloadHelper(unittest.TestCase):
+    @patch("ios_core.shutil.which", return_value="/usr/bin/ideviceinstaller")
+    def test_build_install_command(self, _mock_which):
+        cmd = IpaSideloadHelper.build_install_command("{/tmp/App.ipa}", udid="UDID1")
+        self.assertEqual(cmd, ["/usr/bin/ideviceinstaller", "-u", "UDID1", "install", "/tmp/App.ipa"])
+
+    def test_is_valid_ipa_path_rejects_non_ipa(self):
+        self.assertFalse(IpaSideloadHelper.is_valid_ipa_path("/nonexistent/file.txt"))
+
+class TestControllerMixinsAndUiHooks(unittest.TestCase):
+    def test_wifi_sync_mixin_toggle_and_callback(self):
+        from iphone_remote import WifiSyncMixin
+
+        class DummyApp(WifiSyncMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.selected_udid = "UDID-TEST"
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+            def _ui_call(self, fn):
+                fn()
+
+        app = DummyApp()
+        app._on_wifi_sync_complete(True, True, "OK")
+        self.assertEqual(app.statuses[-1][1], "ok")
+        app._on_wifi_sync_complete(True, False, "Err")
+        self.assertEqual(app.statuses[-1][1], "error")
+
+    def test_device_info_mixin_status_update(self):
+        from iphone_remote import DeviceNameInfoMixin
+
+        class DummyInfoApp(DeviceNameInfoMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+        app = DummyInfoApp()
+        app._on_status_ready({"device_name": "iPhone", "activation_state": "Activated", "is_supervised": "true"})
+        self.assertEqual(app.statuses[-1][1], "ok")
+        app._on_status_failed("timeout")
+        self.assertEqual(app.statuses[-1][1], "error")
+
+class TestIfuseAndIpaMixins(unittest.TestCase):
+    @patch("ios_core.shutil.which", return_value="/usr/bin/fusermount")
+    @patch("iphone_remote.subprocess.run")
+    def test_unmount_ifuse_success(self, mock_run, _mock_which):
+        from iphone_remote import IfuseBrowserMixin
+        mock_run.return_value = unittest.mock.MagicMock(returncode=0, stdout="", stderr="")
+
+        class DummyIfuseApp(IfuseBrowserMixin):
+            def __init__(self):
+                self.is_closing = False
+                self._active_ifuse_mount = "/tmp/iosctrl_mnt"
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+        app = DummyIfuseApp()
+        app.unmount_ifuse()
+        self.assertIsNone(app._active_ifuse_mount)
+        self.assertEqual(app.statuses[-1][1], "ok")
+
+    @patch("ios_core.shutil.which", return_value="/usr/bin/ideviceinstaller")
+    @patch("iphone_remote.subprocess.run")
+    def test_ipa_install_worker_success(self, mock_run, _mock_which):
+        from iphone_remote import IpaSideloadMixin
+        mock_run.return_value = unittest.mock.MagicMock(returncode=0, stdout="Complete", stderr="")
+
+        class DummyIpaApp(IpaSideloadMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+            def _ui_call(self, fn):
+                fn()
+
+        app = DummyIpaApp()
+        app._ipa_install_worker("/tmp/Test.ipa", "UDID-1")
+        self.assertEqual(app.statuses[-1][1], "ok")
+
+class TestBackupManagerHelperAndMixin(unittest.TestCase):
+    @patch("ios_core.shutil.which", return_value="/usr/bin/idevicebackup2")
+    def test_build_backup_command(self, _mock_which):
+        from ios_core import BackupManagerHelper
+        cmd = BackupManagerHelper.build_backup_command("/tmp/bk", udid="UDID9", full_backup=True)
+        self.assertEqual(cmd, ["/usr/bin/idevicebackup2", "-u", "UDID9", "backup", "--full", "/tmp/bk"])
+
+    def test_backup_mixin_complete_callbacks(self):
+        from iphone_remote import BackupManagerMixin
+
+        class DummyBackupApp(BackupManagerMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+        app = DummyBackupApp()
+        app._on_backup_complete(True, "Done")
+        self.assertEqual(app.statuses[-1][1], "ok")
+        app._on_backup_complete(False, "Disk full")
+        self.assertEqual(app.statuses[-1][1], "error")
