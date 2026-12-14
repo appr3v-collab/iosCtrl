@@ -720,6 +720,46 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ttk.Button(top_f, text="Kill PID", command=kill_selected).pack(side="right")
         refresh_procs()
 
+    def profiles_manager_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS Provisioning Profiles & Certificates")
+        win.geometry("540x320")
+        lst = tk.Listbox(win, font=("DejaVu Sans Mono", 9), bg="#1e1e1e", fg="#f5f5f5")
+        lst.pack(fill="both", expand=True, padx=10, pady=(10, 6))
+        loaded_uuids = []
+
+        def reload_profiles():
+            def on_list(out, rc):
+                lst.delete(0, "end")
+                loaded_uuids.clear()
+                parsed = IOSCore.parse_provisioning_profiles(out)
+                for uid, label in parsed:
+                    loaded_uuids.append(uid)
+                    lst.insert("end", f"{uid}  |  {label}")
+                if not parsed:
+                    lst.insert("end", "(No provisioning profiles installed)")
+            self.run_ios_tool("ideviceprovision", ["list"], callback=on_list, timeout=10)
+
+        def install_prof():
+            path = filedialog.askopenfilename(title="Select .mobileprovision File", filetypes=[("Provisioning Profile", "*.mobileprovision"), ("All Files", "*.*")])
+            if path:
+                self.run_ios_tool("ideviceprovision", ["install", path], callback=lambda *_: reload_profiles(), timeout=15)
+
+        def remove_prof():
+            sel = lst.curselection()
+            if not sel or sel[0] >= len(loaded_uuids):
+                return
+            uid = loaded_uuids[sel[0]]
+            if messagebox.askyesno("Remove Profile", f"Remove provisioning profile {uid}?"):
+                self.run_ios_tool("ideviceprovision", ["remove", uid], callback=lambda *_: reload_profiles(), timeout=15)
+
+        bar = ttk.Frame(win)
+        bar.pack(fill="x", padx=10, pady=(0, 10))
+        ttk.Button(bar, text="Refresh", command=reload_profiles).pack(side="left", padx=2)
+        ttk.Button(bar, text="Install .mobileprovision", command=install_prof).pack(side="left", padx=4)
+        ttk.Button(bar, text="Remove Selected", command=remove_prof).pack(side="right", padx=2)
+        reload_profiles()
+
     def toggle_pcap_capture(self):
         if self.pcap_proc:
             try:

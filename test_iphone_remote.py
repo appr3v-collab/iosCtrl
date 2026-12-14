@@ -146,6 +146,19 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertEqual(self.app.pcap_btn_var.get(), "Capture PCAP")
             self.assertEqual(mock_popen.call_args_list[-1][0][0][0], "wireshark")
 
+
+    def test_provisioning_profiles_manager(self):
+        sample = "Device has 2 provisioning profiles installed:\n12345678-1234-1234-1234-1234567890ab - iOS Team Provisioning Profile: com.example.app\n"
+        parsed = IOSCore.parse_provisioning_profiles(sample)
+        self.assertEqual(parsed, [("12345678-1234-1234-1234-1234567890ab", "iOS Team Provisioning Profile: com.example.app")])
+
+        with patch.object(self.app, "run_ios_tool") as mock_tool:
+            self.app.profiles_manager_dialog()
+            mock_tool.assert_called_once()
+            self.assertEqual(mock_tool.call_args[0][0], "ideviceprovision")
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

@@ -53,9 +53,10 @@ def build_ui(app):
     ttk.Button(p_grid, text="Unmount", command=app.unmount_ios_files).grid(row=1, column=1, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(p_grid, text="Crash Logs", command=app.pull_crash_logs).grid(row=1, column=2, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(p_grid, text="Shutdown", command=lambda: app.run_ios_tool("idevicediagnostics", ["shutdown"]) if messagebox.askyesno("Shutdown", "Power off iPhone?") else None).grid(row=1, column=3, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Processes (CPU/RAM)", command=app.process_monitor_dialog).grid(row=2, column=0, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Processes", command=app.process_monitor_dialog).grid(row=2, column=0, sticky="ew", padx=2, pady=(4, 0))
     app.pcap_btn_var = tk.StringVar(value="Capture PCAP")
-    ttk.Button(p_grid, textvariable=app.pcap_btn_var, command=app.toggle_pcap_capture).grid(row=2, column=2, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, textvariable=app.pcap_btn_var, command=app.toggle_pcap_capture).grid(row=2, column=1, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Profiles", command=app.profiles_manager_dialog).grid(row=2, column=3, sticky="ew", padx=2, pady=(4, 0))
 
     app_f = ttk.LabelFrame(app.tab_ctrl, text="iOS App & .IPA Manager")
     app_f.pack(fill="x", **pad)

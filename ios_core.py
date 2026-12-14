@@ -101,6 +101,20 @@ class IOSCore:
         return shutil.which(name) is not None
 
     @staticmethod
+    def parse_provisioning_profiles(raw_text):
+        profiles = []
+        for line in raw_text.splitlines():
+            line = line.strip()
+            if not line or line.lower().startswith("device has"):
+                continue
+            if " - " in line:
+                uuid_part, name_part = line.split(" - ", 1)
+                profiles.append((uuid_part.strip(), name_part.strip()))
+            elif len(line) >= 32 and "-" in line:
+                profiles.append((line.split()[0], line))
+        return profiles
+
+    @staticmethod
     def is_tunneld_running(host="127.0.0.1", port=49151, timeout=0.4):
         try:
             with socket.create_connection((host, port), timeout=timeout):
