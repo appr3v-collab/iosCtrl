@@ -1,0 +1,38 @@
+PYTHON := .venv/bin/python
+PYINSTALLER := .venv/bin/pyinstaller
+APP_NAME := ios-remote
+ENTRY := iphone_remote.py
+DESKTOP_FILE := $(HOME)/.local/share/applications/ios-remote.desktop
+
+.PHONY: help run test coverage build install-desktop clean all
+
+help:
+	@echo "Targets: run | test | coverage | build | install-desktop | clean | all"
+
+run:
+	$(PYTHON) $(ENTRY)
+
+test:
+	$(PYTHON) -W default -m unittest discover -v -p "test_*.py"
+
+coverage:
+	.venv/bin/coverage run --source=iphone_remote,ios_core,ios_ui -m unittest discover -p "test_*.py"
+	.venv/bin/coverage report -m
+
+build: test
+	$(PYINSTALLER) --noconfirm --onefile --windowed \
+		--name $(APP_NAME) \
+		--collect-all sv_ttk \
+		--hidden-import PIL._tkinter_finder \
+		--add-data "USER_MANUAL.md:." \
+		$(ENTRY)
+
+install-desktop:
+	@mkdir -p $(HOME)/.local/share/applications
+	@printf "[Desktop Entry]\nName=iOS iPhone Controller\nComment=Manage iPhone via libimobiledevice & pymobiledevice3\nExec=$(CURDIR)/dist/$(APP_NAME)\nPath=$(CURDIR)\nIcon=phone\nTerminal=false\nType=Application\nCategories=Utility;Development;\n" > $(DESKTOP_FILE)
+	@chmod +x $(DESKTOP_FILE)
+
+clean:
+	rm -rf build __pycache__ *.spec
+
+all: build install-desktop clean

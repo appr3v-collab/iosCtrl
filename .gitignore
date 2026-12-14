@@ -1,0 +1,9 @@
+.venv/
+dist/
+build/
+__pycache__/
+*.spec
+.coverage
+iphone_screen_*.png
+ios_crash_logs/
+*.ipa

@@ -1,0 +1,499 @@
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+from PIL import Image, ImageTk
+from ios_core import IOSCore
+import ios_ui
+
+try:
+    import sv_ttk
+    HAS_SV_TTK = True
+except ImportError:
+    HAS_SV_TTK = False
+
+class ToolTip:
+    def __init__(self, widget, text):
+        self.widget = widget
+        self.text = text
+        self.tip_win = None
+        self.after_id = None
+        widget.bind("<Enter>", self.schedule, add="+")
+        widget.bind("<Leave>", self.hide, add="+")
+        widget.bind("<ButtonPress>", self.hide, add="+")
+
+    def schedule(self, event=None):
+        self.hide()
+        self.after_id = self.widget.after(450, self.show)
+
+    def show(self):
+        if self.tip_win or not self.text:
+            return
+        x = self.widget.winfo_rootx() + 14
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        self.tip_win = tw = tk.Toplevel(self.widget)
+        tw.wm_overrideredirect(True)
+        tw.wm_geometry(f"+{x}+{y}")
+        tk.Label(
+            tw, text=self.text, justify="left", background="#252526",
+            foreground="#f5f5f5", relief="solid", borderwidth=1,
+            font=("DejaVu Sans", 9), padx=8, pady=4, wraplength=280
+        ).pack()
+
+    def hide(self, event=None):
+        if self.after_id:
+            self.widget.after_cancel(self.after_id)
+            self.after_id = None
+        if self.tip_win:
+            self.tip_win.destroy()
+            self.tip_win = None
+
+class IOSPhoneController:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("iOS iPhone Controller")
+        self.root.geometry("1000x700")
+        self.root.minsize(860, 580)
+
+        self.core = IOSCore()
+        cfg = self.core.load_config()
+        self.theme_mode = cfg["theme"]
+        self.sash_pos = cfg["sash_pos"]
+        self.custom_macros = cfg["macros"]
+
+        self.selected_udid = tk.StringVar(value="No iOS devices found")
+        self.use_wifi = tk.BooleanVar(value=True)
+        self.telemetry_var = tk.StringVar(value="Bat: --% | --°C")
+        self.auto_refresh = tk.BooleanVar(value=False)
+        self.include_system = tk.BooleanVar(value=False)
+        self.selected_app = tk.StringVar()
+        self.syslog_filter = tk.StringVar()
+        self.custom_cmd_var = tk.StringVar(value="ideviceinfo -s")
+        self.all_apps = []
+
+        self.preview_photo = None
+        self.is_capturing = False
+        self.is_closing = False
+        self.after_ids = []
+        self.syslog_proc = None
+        self.iproxy_procs = []
+
+        self.native_theme = ttk.Style().theme_use()
+        self.apply_theme(self.theme_mode)
+        ios_ui.build_ui(self)
+
+        self.root.after(200, self.refresh_devices)
+        self.root.after(2000, self.poll_telemetry)
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+    def save_config(self):
+        self.core.save_config({
+            "theme": self.theme_mode,
+            "sash_pos": self.sash_pos,
+            "macros": self.custom_macros,
+        })
+
+    def apply_theme(self, mode):
+        style = ttk.Style()
+        if mode in ("dark", "light") and HAS_SV_TTK:
+            sv_ttk.set_theme(mode)
+        else:
+            style.theme_use(self.native_theme)
+        style.configure("TButton", padding=(4, 4))
+
+    def toggle_theme(self):
+        order = ["dark", "light", "default"] if HAS_SV_TTK else ["default"]
+        nxt = order[(order.index(self.theme_mode) + 1) % len(order)] if self.theme_mode in order else order[0]
+        self.theme_mode = nxt
+        self.apply_theme(self.theme_mode)
+        self.save_config()
+        self.update_status(f"Theme switched to {self.theme_mode.title()} mode.")
+
+    def update_status(self, message):
+        msg = message[:95]
+        low = msg.lower()
+        if any(k in low for k in ("error", "failed", "not found", "invalid", "locked", "denied")):
+            fg = "#ff6b6b"
+        elif any(k in low for k in ("capturing", "installing", "pulling", "scanning", "forwarding", "restarting")):
+            fg = "#ffd166"
+        else:
+            fg = "#51cf66"
+        self.root.after(0, lambda: self.status_label.config(text=msg, foreground=fg))
+
+    def on_close(self):
+        self.is_closing = True
+        self.auto_refresh.set(False)
+        for aid in self.after_ids:
+            try:
+                self.root.after_cancel(aid)
+            except Exception:
+                pass
+        try:
+            self.sash_pos = self.main_pane.sashpos(0)
+            self.save_config()
+        except Exception:
+            pass
+        for pr in [self.syslog_proc] + list(self.iproxy_procs):
+            if pr:
+                try:
+                    pr.terminate()
+                except Exception:
+                    pass
+        self.root.quit()
+        self.root.destroy()
+
+    def run_ios_tool(self, tool, args, use_udid=True, callback=None, timeout=12):
+        def task():
+            udid = self.selected_udid.get() if use_udid else None
+            cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=self.use_wifi.get())
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+                out = res.stdout.strip() or res.stderr.strip()
+                if res.returncode != 0 and out:
+                    self.update_status(f"Error: {out}")
+                else:
+                    self.update_status(out if out else f"OK: {tool} {' '.join(args)}")
+                if callback:
+                    self.root.after(0, lambda o=out, rc=res.returncode: callback(o, rc))
+            except FileNotFoundError:
+                self.update_status(f"Error: '{tool}' not found in PATH.")
+            except subprocess.TimeoutExpired:
+                self.update_status(f"Error: '{tool}' timed out.")
+            except Exception as e:
+                self.update_status(f"Error: {e}")
+        threading.Thread(target=task, daemon=True).start()
+
+    def refresh_devices(self):
+        def task():
+            udids = []
+            for flag in ([], ["-n"]):
+                try:
+                    res = subprocess.run(["idevice_id"] + flag, capture_output=True, text=True, timeout=4)
+                    for u in IOSCore.parse_udids(res.stdout):
+                        if u not in udids:
+                            udids.append(u)
+                except Exception:
+                    pass
+            def update_ui():
+                if udids:
+                    self.device_combo["values"] = udids
+                    if self.selected_udid.get() not in udids:
+                        self.selected_udid.set(udids[0])
+                    self.update_status(f"Connected: {len(udids)} iOS device(s)")
+                else:
+                    self.device_combo["values"] = ["No iOS devices found"]
+                    self.selected_udid.set("No iOS devices found")
+                    self.update_status("No iOS devices found (unlock iPhone & tap Trust).")
+            self.root.after(0, update_ui)
+        threading.Thread(target=task, daemon=True).start()
+
+    def poll_telemetry(self):
+        if self.is_closing:
+            return
+        udid = self.selected_udid.get()
+        if udid and udid != "No iOS devices found":
+            def on_bat(out, rc):
+                parsed = IOSCore.parse_battery_telemetry(out)
+                if parsed:
+                    self.telemetry_var.set(parsed)
+            self.run_ios_tool("ideviceinfo", ["-q", "com.apple.mobile.battery"], callback=on_bat, timeout=5)
+        self.after_ids.append(self.root.after(20000, self.poll_telemetry))
+
+    def pair_device(self):
+        self.update_status("Pairing device (tap 'Trust' on iPhone)...")
+        self.run_ios_tool("idevicepair", ["pair"])
+
+    def device_specs_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS Device Hardware & System Specs")
+        win.geometry("480x380")
+        box = tk.Text(win, font=("DejaVu Sans Mono", 10), bg="#1e1e1e", fg="#f5f5f5", relief="flat", padx=12, pady=12)
+        box.pack(fill="both", expand=True, padx=10, pady=(10, 6))
+        box.insert("1.0", "Querying iOS device specifications...")
+
+        def gather():
+            udid = self.selected_udid.get()
+            _, raw_main = IOSCore.run_sync("ideviceinfo", [], udid=udid, use_network=self.use_wifi.get(), timeout=6)
+            _, raw_disk = IOSCore.run_sync("ideviceinfo", ["-q", "com.apple.disk_usage"], udid=udid, use_network=self.use_wifi.get(), timeout=6)
+            info = IOSCore.parse_device_info(raw_main)
+            disk = IOSCore.parse_device_info(raw_disk)
+            total_b = int(disk.get("TotalDataCapacity", 0))
+            avail_b = int(disk.get("TotalDataAvailable", 0))
+            gb = 1024 ** 3
+            report = (
+                f"Device Name:   {info.get('DeviceName', 'Unknown')}\n"
+                f"Product Type:  {info.get('ProductType', 'Unknown')}\n"
+                f"iOS Version:   iOS {info.get('ProductVersion', '?')} ({info.get('BuildVersion', '?')})\n"
+                f"UDID:          {info.get('UniqueDeviceID', udid)}\n"
+                f"Serial Number: {info.get('SerialNumber', 'Unknown')}\n"
+                f"CPU Arch:      {info.get('CPUArchitecture', 'arm64')}\n"
+                f"Wi-Fi MAC:     {info.get('WiFiAddress', 'Unknown')}\n"
+                f"Activation:    {info.get('ActivationState', 'Unknown')}\n"
+                f"----------------------------------------------\n"
+                f"Data Storage:  {avail_b / gb:.1f} GB free / {total_b / gb:.1f} GB total"
+            )
+            self.root.after(0, lambda: (box.delete("1.0", "end"), box.insert("1.0", report)))
+
+        threading.Thread(target=gather, daemon=True).start()
+        ttk.Button(win, text="Copy Report", command=lambda: (self.root.clipboard_clear(), self.root.clipboard_append(box.get("1.0", "end").strip()), self.update_status("Specs copied to clipboard."))).pack(pady=(0, 10))
+    def capture_preview(self, save_path=None):
+        if self.is_capturing and not save_path:
+            return
+        self.is_capturing = True
+
+        def worker():
+            udid = self.selected_udid.get()
+            tmp_file = save_path or os.path.join(tempfile.gettempdir(), f"ios_prev_{os.getpid()}.png")
+            if os.path.exists(tmp_file) and not save_path:
+                try:
+                    os.remove(tmp_file)
+                except Exception:
+                    pass
+            try:
+                cmd = IOSCore.build_cmd("idevicescreenshot", [tmp_file], udid=udid, use_network=self.use_wifi.get())
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+                if res.returncode != 0 or not os.path.exists(tmp_file):
+                    pym = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3") if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"), "developer", "dvt", "screenshot", tmp_file]
+                    if udid and udid != "No iOS devices found":
+                        pym.extend(["--udid", udid])
+                    res = subprocess.run(pym, capture_output=True, text=True, timeout=10)
+
+                if os.path.exists(tmp_file):
+                    if save_path:
+                        self.update_status(f"Saved screenshot: {os.path.basename(save_path)}")
+                    else:
+                        img = Image.open(tmp_file)
+                        avail_w = max(260, self.right_col.winfo_width() - 24)
+                        avail_h = max(400, self.right_col.winfo_height() - 60)
+                        ratio = min(avail_w / img.width, avail_h / img.height)
+                        img = img.resize((int(img.width * ratio), int(img.height * ratio)), Image.Resampling.LANCZOS)
+                        photo = ImageTk.PhotoImage(img)
+                        self.root.after(0, lambda ph=photo: (setattr(self, "preview_photo", ph), self.screen_lbl.config(image=ph, text="")))
+                else:
+                    err = res.stderr.strip() or res.stdout.strip() or "Enable Developer Mode on iPhone."
+                    self.update_status(f"Screenshot failed: {err}")
+            except Exception as e:
+                self.update_status(f"Screenshot error: {e}")
+            finally:
+                self.is_capturing = False
+        self.is_closing = False
+        self.after_ids = []
+        if self.auto_refresh.get() and not save_path and not self.is_closing:
+            self.after_ids.append(self.root.after(1500, self.capture_preview))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def save_screenshot_dialog(self):
+        out = os.path.join(os.getcwd(), f"iphone_screen_{int(time.time())}.png")
+        self.capture_preview(save_path=out)
+
+    def load_apps(self):
+        args = ["list", "-o"] if self.include_system.get() else ["list"]
+        self.update_status("Loading installed iOS apps...")
+
+        def on_apps(out, rc):
+            parsed = IOSCore.parse_apps_list(out)
+            self.all_apps = parsed
+            labels = [lbl for _, lbl in parsed]
+            self.app_combo["values"] = labels
+            if labels:
+                self.selected_app.set(labels[0])
+            self.update_status(f"Loaded {len(parsed)} app(s).")
+
+        self.run_ios_tool("ideviceinstaller", args, callback=on_apps, timeout=15)
+
+    def filter_apps(self, event=None):
+        q = self.selected_app.get().strip().lower()
+        self.app_combo["values"] = [lbl for _, lbl in self.all_apps if q in lbl.lower()] if q else [lbl for _, lbl in self.all_apps]
+
+    def _active_bundle_id(self):
+        return self.selected_app.get().strip().split(" (")[0].strip()
+
+    def install_ipa_dialog(self):
+        path = filedialog.askopenfilename(title="Select iOS .ipa Package", filetypes=[("iOS App Archive", "*.ipa"), ("All Files", "*.*")])
+        if path:
+            self.update_status(f"Installing {os.path.basename(path)}...")
+            self.run_ios_tool("ideviceinstaller", ["install", path], timeout=90)
+
+    def uninstall_app(self):
+        bid = self._active_bundle_id()
+        if bid and messagebox.askyesno("Uninstall App", f"Uninstall {bid}?"):
+            self.run_ios_tool("ideviceinstaller", ["uninstall", bid], callback=lambda *_: self.load_apps(), timeout=30)
+
+    def launch_or_kill_app(self, action="launch"):
+        bid = self._active_bundle_id()
+        if not bid:
+            return
+        udid = self.selected_udid.get()
+        def worker():
+            sub = "pkill" if action == "kill" else "launch"
+            cmd = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3") if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"), "developer", "dvt", sub, bid]
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=12)
+            self.update_status(res.stdout.strip() or res.stderr.strip() or f"{action.title()}ed {bid}")
+        threading.Thread(target=worker, daemon=True).start()
+        l_ctrl = ttk.Frame(tab_logs)
+        l_ctrl.pack(fill="x", padx=6, pady=6)
+        ttk.Button(l_ctrl, text="Start", width=7, command=self.start_syslog).pack(side="left", padx=2)
+        ttk.Button(l_ctrl, text="Stop", width=7, command=self.stop_syslog).pack(side="left", padx=2)
+        ttk.Button(l_ctrl, text="Clear", width=7, command=lambda: self.syslog_text.delete("1.0", "end")).pack(side="left", padx=2)
+        ttk.Label(l_ctrl, text="Filter:").pack(side="left", padx=(8, 4))
+        ttk.Entry(l_ctrl, textvariable=self.syslog_filter).pack(side="left", fill="x", expand=True)
+        self.syslog_text = tk.Text(tab_logs, wrap="none", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#00ff66", relief="flat", padx=6, pady=6)
+        self.syslog_text.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+
+        bot_bar = ttk.Frame(self.root)
+        bot_bar.pack(side="bottom", fill="x", padx=8, pady=(2, 6))
+        self.status_label = ttk.Label(bot_bar, text="Ready", relief="sunken", anchor="w", padding=(6, 2))
+        self.status_label.pack(side="left", fill="x", expand=True)
+        ttk.Button(bot_bar, text="Scan Devices", width=13, command=self.refresh_devices).pack(side="right", padx=(6, 0))
+
+        hints = {
+            "Refresh": "Scan for USB and Wi-Fi paired iOS devices (idevice_id).",
+            "Wi-Fi (-n)": "Include network-paired iOS devices on the local Wi-Fi.",
+            "Trust/Pair": "Initiate pairing handshake (tap Trust on your iPhone).",
+            "Specs": "Inspect iOS version, UDID, serial, CPU, and storage capacity.",
+            "Theme": "Cycle UI theme: Dark -> Light -> Default.",
+            "📸 Refresh": "Capture a screenshot from the connected iPhone.",
+            "Save PNG": "Save a full-resolution PNG screenshot to ./iphone_screen.png.",
+            "Auto (1.5s)": "Continuously refresh the iPhone screen every 1.5 seconds.",
+            "Ports (iproxy)": "Forward local PC TCP ports to iOS ports over USB.",
+            "Crash Logs": "Download iOS crash logs to ./ios_crash_logs/.",
+            "Reboot": "Cleanly restart the connected iPhone.",
+            "Shutdown": "Power off the connected iPhone.",
+            "Load": "List installed user (or +Sys) iOS apps.",
+            "Launch": "Launch selected bundle ID (requires iOS Developer Mode).",
+            "Kill": "Terminate running app process (requires iOS Developer Mode).",
+            "Install .IPA": "Sideload a signed .ipa package onto the iPhone.",
+            "Uninstall": "Remove selected bundle ID from the iPhone.",
+        }
+        def walk(w):
+            for ch in w.winfo_children():
+                try:
+                    t = str(ch.cget("text")).strip()
+                    if t in hints:
+                        ToolTip(ch, hints[t])
+                except Exception:
+                    pass
+                walk(ch)
+        walk(self.root)
+
+    def iproxy_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS USB Port Forwarding (iproxy)")
+        win.geometry("400x240")
+        local_p, ios_p = tk.StringVar(value="2222"), tk.StringVar(value="22")
+        row = ttk.Frame(win)
+        row.pack(fill="x", padx=12, pady=10)
+        ttk.Label(row, text="Local:").pack(side="left")
+        ttk.Entry(row, textvariable=local_p, width=6).pack(side="left", padx=4)
+        ttk.Label(row, text="iPhone:").pack(side="left")
+        ttk.Entry(row, textvariable=ios_p, width=6).pack(side="left", padx=4)
+        lst = tk.Listbox(win, height=6, bg="#1e1e1e", fg="#66d9ef", font=("DejaVu Sans Mono", 9))
+        lst.pack(fill="both", expand=True, padx=12, pady=6)
+        def start_t():
+            lp, ip = local_p.get().strip(), ios_p.get().strip()
+            if lp.isdigit() and ip.isdigit():
+                udid = self.selected_udid.get()
+                cmd = ["iproxy", lp, ip] + (["-u", udid] if udid and udid != "No iOS devices found" else [])
+                pr = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.iproxy_procs.append(pr)
+                lst.insert("end", f"127.0.0.1:{lp} -> iPhone:{ip} (PID {pr.pid})")
+        ttk.Button(row, text="Forward", command=start_t).pack(side="right")
+
+    def pull_crash_logs(self):
+        out_dir = os.path.join(os.getcwd(), "ios_crash_logs")
+        os.makedirs(out_dir, exist_ok=True)
+        self.run_ios_tool("idevicecrashreport", ["-e", out_dir], timeout=25)
+
+    def run_shell_diag(self, override=None):
+        raw = (override or self.custom_cmd_var.get()).strip()
+        if not raw:
+            return
+        parts = raw.split()
+        def on_done(out, rc):
+            self.diag_out.delete("1.0", "end")
+            self.diag_out.insert("1.0", out or "(no output)")
+        self.run_ios_tool(parts[0], parts[1:], callback=on_done, timeout=15)
+
+    def start_syslog(self):
+        if self.syslog_proc:
+            return
+        cmd = IOSCore.build_cmd("idevicesyslog", [], udid=self.selected_udid.get(), use_network=self.use_wifi.get())
+        try:
+            self.syslog_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+            self.update_status("Streaming iOS syslog...")
+            def reader():
+                for line in self.syslog_proc.stdout:
+                    if not self.syslog_proc:
+                        break
+                    flt = self.syslog_filter.get().strip().lower()
+                    if not flt or flt in line.lower():
+                        self.root.after(0, lambda l=line: self.append_syslog(l))
+            threading.Thread(target=reader, daemon=True).start()
+        except FileNotFoundError:
+            self.update_status("Error: idevicesyslog not found.")
+
+    def append_syslog(self, line):
+        self.syslog_text.insert("end", line)
+        if int(self.syslog_text.index("end-1c").split(".")[0]) > 400:
+            self.syslog_text.delete("1.0", "50.0")
+        self.syslog_text.see("end")
+
+    def stop_syslog(self):
+        if self.syslog_proc:
+            try:
+                self.syslog_proc.terminate()
+            except Exception:
+                pass
+            self.syslog_proc = None
+            self.update_status("Stopped iOS syslog.")
+
+    def simulate_location_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS GPS Location Spoofer")
+        win.geometry("380x210")
+        win.resizable(False, False)
+        lat_v, lon_v = tk.StringVar(value="26.2172"), tk.StringVar(value="50.1971")
+        row = ttk.Frame(win)
+        row.pack(fill="x", padx=12, pady=10)
+        ttk.Label(row, text="Lat:").pack(side="left")
+        ttk.Entry(row, textvariable=lat_v, width=11).pack(side="left", padx=4)
+        ttk.Label(row, text="Lon:").pack(side="left")
+        ttk.Entry(row, textvariable=lon_v, width=11).pack(side="left", padx=4)
+
+        def set_loc():
+            udid = self.selected_udid.get()
+            cmd = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3") if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"), "developer", "dvt", "simulate-location", "set", "--", lat_v.get().strip(), lon_v.get().strip()]
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            threading.Thread(target=lambda: (subprocess.run(cmd, capture_output=True), self.update_status(f"GPS set: {lat_v.get()}, {lon_v.get()}")), daemon=True).start()
+
+        def clear_loc():
+            udid = self.selected_udid.get()
+            cmd = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3") if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"), "developer", "dvt", "simulate-location", "clear"]
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            threading.Thread(target=lambda: (subprocess.run(cmd, capture_output=True), self.update_status("GPS location reset to real hardware.")), daemon=True).start()
+
+        btns = ttk.Frame(win)
+        btns.pack(pady=8)
+        ttk.Button(btns, text="Set Location", command=set_loc).pack(side="left", padx=6)
+        ttk.Button(btns, text="Reset Real GPS", command=clear_loc).pack(side="left", padx=6)
+
+    def backup_device_dialog(self):
+        out_dir = filedialog.askdirectory(title="Select Backup Destination Folder")
+        if out_dir:
+            self.update_status(f"Starting iOS backup to {os.path.basename(out_dir)}...")
+            self.run_ios_tool("idevicebackup2", ["backup", "--full", out_dir], timeout=300)
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = IOSPhoneController(root)
+    root.mainloop()
