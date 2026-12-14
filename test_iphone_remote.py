@@ -276,6 +276,38 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.capture_preview()
             self.assertIsNotNone(self.app.preview_photo)
 
+
+    def test_screen_record_push_mdm_and_lock_state(self):
+        self.assertTrue(IOSCore.is_device_locked("ERROR: Could not connect to lockdownd: PasswordProtected"))
+        self.assertFalse(IOSCore.is_device_locked("OK: Done"))
+        mdm = IOSCore.parse_activation_mdm("ActivationState: Activated\nIsSupervised: true\nHasCloudConfiguration: false\n")
+        self.assertIn("Activated", mdm)
+        self.assertIn("true", mdm)
+
+        # Screen Recording toggle
+        fake_rec = MagicMock()
+        with patch("iphone_remote.subprocess.Popen", return_value=fake_rec) as mock_popen:
+            self.app.toggle_screen_record()
+            self.assertEqual(self.app.rec_btn_var.get(), "Stop Rec")
+            self.assertIn("screen-recording", mock_popen.call_args[0][0])
+            self.app.toggle_screen_record()
+            fake_rec.terminate.assert_called_once()
+            self.assertEqual(self.app.rec_btn_var.get(), "Record")
+
+        # Simulated Push Notification
+        self.app.selected_app.set("com.example.chat (Chat)")
+        with patch("iphone_remote.simpledialog.askstring", return_value="Hello World"), \
+             patch("iphone_remote.subprocess.run") as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.simulate_push_dialog()
+            self.assertIn("simulate-push", mock_run.call_args[0][0])
+
+        # MDM / Activation check
+        with patch.object(self.app, "run_ios_tool") as mock_tool:
+            self.app.check_activation_mdm()
+            mock_tool.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

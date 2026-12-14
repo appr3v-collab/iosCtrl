@@ -28,7 +28,9 @@ def build_ui(app):
     p_ctrl = ttk.Frame(app.right_col)
     p_ctrl.pack(fill="x", padx=6, pady=4)
     ttk.Button(p_ctrl, text="Refresh Screen", command=app.capture_preview).pack(side="left", padx=(0, 4))
-    ttk.Button(p_ctrl, text="Save PNG", command=app.save_screenshot_dialog).pack(side="left")
+    ttk.Button(p_ctrl, text="Save PNG", command=app.save_screenshot_dialog).pack(side="left", padx=(0, 4))
+    app.rec_btn_var = tk.StringVar(value="Record")
+    ttk.Button(p_ctrl, textvariable=app.rec_btn_var, command=app.toggle_screen_record).pack(side="left")
     ttk.Checkbutton(p_ctrl, text="Auto (1.5s)", variable=app.auto_refresh, command=app.capture_preview).pack(side="right")
 
     app.screen_lbl = ttk.Label(app.right_col, text="Unlock iPhone & click Refresh Screen", anchor="center", justify="center")
@@ -80,6 +82,8 @@ def build_ui(app):
     ttk.Button(a2, text="Kill", command=lambda: app.launch_or_kill_app("kill")).grid(row=0, column=1, sticky="ew", padx=2)
     ttk.Button(a2, text="Install .IPA", command=app.install_ipa_dialog).grid(row=0, column=2, sticky="ew", padx=2)
     ttk.Button(a2, text="Uninstall", command=app.uninstall_app).grid(row=0, column=3, sticky="ew", padx=2)
+    ttk.Button(a2, text="Send Push", command=app.simulate_push_dialog).grid(row=1, column=0, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(a2, text="MDM / Activation", command=app.check_activation_mdm).grid(row=1, column=2, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
 
     diag_f = ttk.LabelFrame(app.tab_ctrl, text="Quick Diagnostics & CLI Runner")
     diag_f.pack(fill="both", expand=True, **pad)

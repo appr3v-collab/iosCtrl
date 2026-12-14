@@ -115,6 +115,22 @@ class IOSCore:
         return profiles
 
     @staticmethod
+    def is_device_locked(raw_error_text):
+        low = (raw_error_text or "").lower()
+        return any(k in low for k in ("passwordprotected", "device is locked", "passcode", "pair record"))
+
+    @staticmethod
+    def parse_activation_mdm(raw_info_text):
+        info = IOSCore.parse_device_info(raw_info_text)
+        return (
+            f"Activation State:  {info.get('ActivationState', 'Unknown')}\n"
+            f"Supervised (MDM):  {info.get('IsSupervised', 'false')}\n"
+            f"Cloud Config:      {info.get('HasCloudConfiguration', 'false')}\n"
+            f"Brick State:       {info.get('BrickState', 'false')}\n"
+            f"Time Zone:         {info.get('TimeZone', 'Unknown')}"
+        )
+
+    @staticmethod
     def is_tunneld_running(host="127.0.0.1", port=49151, timeout=0.4):
         try:
             with socket.create_connection((host, port), timeout=timeout):

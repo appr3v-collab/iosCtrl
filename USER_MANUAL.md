@@ -52,3 +52,8 @@ Run the application and test suite using the project virtual environment:
 - **Binary not found (`FileNotFoundError` in logs)**: Ensure `ideviceinstaller`, `idevicescreenshot`, `idevicediagnostics`, or `ifuse` is installed and present in `PATH`.
 - **Sideload or uninstall fails**: Confirm the device is unlocked, developer/provisioning settings allow installation, and the bundle ID or `.ipa` path is valid.
 - **Screenshot fails**: Unlock the iOS device and ensure `idevicescreenshot` has an active pairing record for the selected UDID.
+
+## 6. Screen Recording, Push Simulator & MDM Audit
+- **[Record] / [Stop Rec]:** Records the iPhone screen directly to `./iphone_rec_<timestamp>.mp4` via `pymobiledevice3 developer dvt screen-recording`.
+- **[Send Push]:** Sends a simulated APNs push notification payload (`simulate-push`) to the selected bundle ID for testing notification behavior.
+- **[MDM / Activation]:** Audits ActivationState, `IsSupervised`, `HasCloudConfiguration`, and `BrickState` directly in the diagnostics output console.

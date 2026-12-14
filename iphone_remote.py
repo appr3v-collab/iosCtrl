@@ -556,6 +556,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.syslog_proc = None
         self.pcap_proc = None
         self.webinspector_proc = None
+        self.rec_proc = None
+        self.rec_file = None
         self.pcap_file = None
         self.iproxy_procs = []
 
@@ -882,7 +884,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.save_config()
         except Exception:
             pass
-        for pr in [self.syslog_proc, self.pcap_proc, self.webinspector_proc] + list(self.iproxy_procs):
+        for pr in [self.syslog_proc, self.pcap_proc, self.webinspector_proc, self.rec_proc] + list(self.iproxy_procs):
             if pr:
                 try:
                     pr.terminate()
@@ -900,7 +902,10 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
                 out = res.stdout.strip() or res.stderr.strip()
                 if res.returncode != 0 and out:
-                    self.update_status(f"Error: {out}")
+                    if IOSCore.is_device_locked(out):
+                        self.update_status("Error: iPhone is passcode-locked — unlock screen & tap Trust.")
+                    else:
+                        self.update_status(f"Error: {out}")
                 else:
                     self.update_status(out if out else f"OK: {tool} {' '.join(args)}")
                 if callback:
@@ -1034,6 +1039,62 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.after_ids.append(self.root.after(1500, self.capture_preview))
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def toggle_screen_record(self):
+        if self.rec_proc:
+            try:
+                self.rec_proc.terminate()
+                self.rec_proc.wait(timeout=3)
+            except Exception:
+                pass
+            self.rec_proc = None
+            if hasattr(self, "rec_btn_var"):
+                self.rec_btn_var.set("Record")
+            self.update_status(f"Saved screen recording: {os.path.basename(self.rec_file or 'iphone_rec.mp4')}")
+            return
+
+        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+        if not os.path.exists(pym):
+            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        out_vid = os.path.join(os.getcwd(), f"iphone_rec_{int(time.time())}.mp4")
+        udid = self.selected_udid.get()
+        cmd = [pym, "developer", "dvt", "screen-recording", out_vid]
+        if udid and udid != "No iOS devices found":
+            cmd.extend(["--udid", udid])
+        try:
+            self.rec_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.rec_file = out_vid
+            if hasattr(self, "rec_btn_var"):
+                self.rec_btn_var.set("Stop Rec")
+            self.update_status(f"Recording iPhone screen -> {os.path.basename(out_vid)}...")
+        except Exception as e:
+            self.update_status(f"Screen record error: {e}")
+
+    def simulate_push_dialog(self):
+        bid = self._active_bundle_id() or simpledialog.askstring("Simulate Push", "Target Bundle ID:", parent=self.root)
+        if not bid:
+            return
+        body = simpledialog.askstring("Simulate Push", f"Notification alert text for {bid}:", initialvalue="Test Push from iosCtrl", parent=self.root)
+        if not body:
+            return
+        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+        if not os.path.exists(pym):
+            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        payload_file = os.path.join(tempfile.gettempdir(), f"ios_push_{os.getpid()}.json")
+        with open(payload_file, "w", encoding="utf-8") as pf:
+            pf.write(f'{{"aps":{{"alert":"{body}","sound":"default"}}}}')
+        udid = self.selected_udid.get()
+        cmd = [pym, "developer", "dvt", "simulate-push", bid, payload_file]
+        if udid and udid != "No iOS devices found":
+            cmd.extend(["--udid", udid])
+        threading.Thread(target=lambda: (subprocess.run(cmd, capture_output=True), self.update_status(f"Sent simulated push to {bid}")), daemon=True).start()
+
+    def check_activation_mdm(self):
+        def on_info(out, rc):
+            summary = IOSCore.parse_activation_mdm(out)
+            self.diag_out.delete("1.0", "end")
+            self.diag_out.insert("1.0", summary)
+        self.run_ios_tool("ideviceinfo", [], callback=on_info, timeout=8)
 
     def save_screenshot_dialog(self):
         out = os.path.join(os.getcwd(), f"iphone_screen_{int(time.time())}.png")
