@@ -79,6 +79,20 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.backup_device_dialog()
             mock_tool.assert_called_once_with("idevicebackup2", ["backup", "--full", "/tmp/ios_bak"], timeout=300)
 
+
+    def test_tunneld_check_and_launch(self):
+        with patch("ios_core.socket.create_connection", side_effect=OSError("refused")):
+            self.assertFalse(IOSCore.is_tunneld_running())
+
+        with patch("ios_core.IOSCore.is_tunneld_running", side_effect=[False, True]), \
+             patch("iphone_remote.subprocess.Popen") as mock_popen, \
+             patch("iphone_remote.threading.Thread") as mock_thr, \
+             patch("iphone_remote.time.sleep"):
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.start_tunneld()
+            self.assertEqual(mock_popen.call_args[0][0][0], "pkexec")
+            self.assertIn("tunneld", mock_popen.call_args[0][0])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

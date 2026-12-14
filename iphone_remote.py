@@ -587,6 +587,28 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.save_config()
         self.update_status(f"Theme switched to {self.theme_mode.title()} mode.")
 
+    def start_tunneld(self):
+        if IOSCore.is_tunneld_running():
+            self.update_status("RemoteXPC tunneld is already running (127.0.0.1:49151).")
+            return
+        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+        if not os.path.exists(pym):
+            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        self.update_status("Requesting authorization to start RemoteXPC tunneld...")
+        def worker():
+            try:
+                subprocess.Popen(["pkexec", pym, "remote", "tunneld"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                time.sleep(1.5)
+                if IOSCore.is_tunneld_running():
+                    self.update_status("RemoteXPC tunneld started on 127.0.0.1:49151.")
+                else:
+                    self.update_status("Tunneld launched (complete Polkit prompt if shown).")
+            except FileNotFoundError:
+                self.update_status("Error: pkexec not found in PATH.")
+            except Exception as e:
+                self.update_status(f"Tunnel error: {e}")
+        threading.Thread(target=worker, daemon=True).start()
+
     def update_status(self, message):
         msg = message[:95]
         low = msg.lower()
@@ -1012,6 +1034,28 @@ if __name__ == "__main__":
         ctrl.start(udid=udid)
         win.after(250, _refresh_view)
 
+    def start_tunneld(self):
+        if IOSCore.is_tunneld_running():
+            self.update_status("RemoteXPC tunneld is already running (127.0.0.1:49151).")
+            return
+        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+        if not os.path.exists(pym):
+            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        self.update_status("Requesting authorization to start RemoteXPC tunneld...")
+        def worker():
+            try:
+                subprocess.Popen(["pkexec", pym, "remote", "tunneld"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                time.sleep(1.5)
+                if IOSCore.is_tunneld_running():
+                    self.update_status("RemoteXPC tunneld started on 127.0.0.1:49151.")
+                else:
+                    self.update_status("Tunneld launched (complete Polkit prompt if shown).")
+            except FileNotFoundError:
+                self.update_status("Error: pkexec not found in PATH.")
+            except Exception as e:
+                self.update_status(f"Tunnel error: {e}")
+        threading.Thread(target=worker, daemon=True).start()
+
     def export_device_spec(self, report, fmt="json"):
         if report is None:
             self.update_status("No device specification report available to export.")
@@ -1029,3 +1073,4 @@ if __name__ == "__main__":
         saved = DeviceSpecService.export_report(report, chosen, fmt=fmt)
         self.update_status(f"Exported specs to {saved}")
         return saved
+

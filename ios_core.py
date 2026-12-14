@@ -1,3 +1,4 @@
+import socket
 import json
 import os
 import re
@@ -98,6 +99,14 @@ class IOSCore:
     @staticmethod
     def has_tool(name):
         return shutil.which(name) is not None
+
+    @staticmethod
+    def is_tunneld_running(host="127.0.0.1", port=49151, timeout=0.4):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            return False
 
     @staticmethod
     def run_sync(tool, args, udid=None, use_network=True, timeout=10):
@@ -432,3 +441,4 @@ class DeviceToolsHelper:
             cmd.extend(["-u", udid.strip()])
         cmd.append("restart")
         return cmd
+
