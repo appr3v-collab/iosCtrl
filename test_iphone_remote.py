@@ -111,6 +111,24 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.unmount_ios_files()
             self.assertEqual(mock_run.call_args[0][0][0], "fusermount")
 
+
+    def test_sysmon_process_monitor(self):
+        sample = '[{"pid": 412, "name": "MobileSafari", "cpuUsage": 14.5, "physFootprint": 134217728}, {"pid": 1, "name": "launchd", "cpuUsage": 0.4, "physFootprint": 16777216}]'
+        parsed = IOSCore.parse_sysmon_processes(sample)
+        self.assertEqual(parsed[0][0], "412")
+        self.assertEqual(parsed[0][1], "MobileSafari")
+        self.assertEqual(parsed[0][2], "14.5%")
+        self.assertEqual(parsed[0][3], "128.0 MB")
+
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout=sample)) as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr, \
+             patch.object(self.app.root, "after", side_effect=lambda ms, fn: fn()):
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.process_monitor_dialog()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            self.assertIn("sysmon", mock_run.call_args[0][0])
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

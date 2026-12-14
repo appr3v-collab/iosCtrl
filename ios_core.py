@@ -109,6 +109,29 @@ class IOSCore:
             return False
 
     @staticmethod
+    def parse_sysmon_processes(raw_text):
+        procs = []
+        try:
+            data = json.loads(raw_text)
+            if isinstance(data, list):
+                for item in data:
+                    pid = str(item.get("pid", item.get("PID", "")))
+                    name = str(item.get("name", item.get("comm", "unknown")))
+                    cpu = f"{float(item.get('cpuUsage', 0.0)):.1f}%"
+                    mem_b = float(item.get("physFootprint", item.get("memResidentSize", 0)) or 0)
+                    ram = f"{mem_b / (1024 * 1024):.1f} MB"
+                    if pid:
+                        procs.append((pid, name, cpu, ram))
+                return procs
+        except Exception:
+            pass
+        for line in raw_text.splitlines():
+            m = re.match(r"^\s*(\d+)\s+(.+)$", line.strip())
+            if m:
+                procs.append((m.group(1), m.group(2).strip(), "--", "--"))
+        return procs
+
+    @staticmethod
     def run_sync(tool, args, udid=None, use_network=True, timeout=10):
         cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=use_network)
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)

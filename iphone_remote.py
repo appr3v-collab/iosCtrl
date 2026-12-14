@@ -653,6 +653,71 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         subprocess.run(["fusermount", "-u", mnt], capture_output=True)
         self.update_status(f"Unmounted {mnt}")
 
+    def process_monitor_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS Live CPU, RAM & Process Monitor")
+        win.geometry("560x400")
+        top_f = ttk.Frame(win)
+        top_f.pack(fill="x", padx=10, pady=8)
+        flt_var = tk.StringVar()
+        ttk.Label(top_f, text="Filter:").pack(side="left")
+        ttk.Entry(top_f, textvariable=flt_var, width=22).pack(side="left", padx=6)
+
+        cols = ("PID", "Process", "CPU", "RAM")
+        tree = ttk.Treeview(win, columns=cols, show="headings", height=13)
+        for col, w in (("PID", 70), ("Process", 280), ("CPU", 80), ("RAM", 95)):
+            tree.heading(col, text=col)
+            tree.column(col, width=w, anchor="w" if col == "Process" else "center")
+        tree.pack(fill="both", expand=True, padx=10, pady=4)
+
+        cached = []
+        def render():
+            q = flt_var.get().strip().lower()
+            tree.delete(*tree.get_children())
+            for row in cached:
+                if not q or q in row[1].lower() or q == row[0]:
+                    tree.insert("", "end", values=row)
+
+        flt_var.trace_add("write", lambda *_: render())
+
+        def refresh_procs():
+            udid = self.selected_udid.get()
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            def worker():
+                cmd = [pym, "developer", "dvt", "sysmon", "process", "single"]
+                if udid and udid != "No iOS devices found":
+                    cmd.extend(["--udid", udid])
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                if res.returncode != 0 or not res.stdout.strip():
+                    fb = [pym, "developer", "dvt", "proclist"] + (["--udid", udid] if udid and udid != "No iOS devices found" else [])
+                    res = subprocess.run(fb, capture_output=True, text=True, timeout=10)
+                rows = IOSCore.parse_sysmon_processes(res.stdout)
+                def apply_rows():
+                    cached.clear()
+                    cached.extend(rows)
+                    render()
+                    self.update_status(f"Loaded {len(rows)} running iOS process(es).")
+                self.root.after(0, apply_rows)
+            threading.Thread(target=worker, daemon=True).start()
+
+        def kill_selected():
+            sel = tree.selection()
+            if not sel:
+                return
+            pid, name = tree.item(sel[0], "values")[:2]
+            udid = self.selected_udid.get()
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            cmd = [pym, "developer", "dvt", "kill", str(pid)] + (["--udid", udid] if udid and udid != "No iOS devices found" else [])
+            threading.Thread(target=lambda: (subprocess.run(cmd, capture_output=True), self.update_status(f"Sent kill to PID {pid} ({name})"), self.root.after(400, refresh_procs)), daemon=True).start()
+
+        ttk.Button(top_f, text="Refresh", command=refresh_procs).pack(side="left", padx=4)
+        ttk.Button(top_f, text="Kill PID", command=kill_selected).pack(side="right")
+        refresh_procs()
+
     def on_close(self):
         self.is_closing = True
         self.auto_refresh.set(False)
