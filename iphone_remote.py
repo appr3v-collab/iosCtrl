@@ -801,10 +801,25 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             if messagebox.askyesno("Remove Profile", f"Remove provisioning profile {uid}?"):
                 self.run_ios_tool("ideviceprovision", ["remove", uid], callback=lambda *_: reload_profiles(), timeout=15)
 
+        def audit_ssl_profiles():
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            udid = self.selected_udid.get()
+            cmd = [pym, "profile", "list"]
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            def worker():
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                out = res.stdout.strip() or res.stderr.strip() or "(No configuration or SSL root profiles installed)"
+                self.root.after(0, lambda: (self.diag_out.delete("1.0", "end"), self.diag_out.insert("1.0", out), self.update_status("SSL / Configuration profiles loaded in console.")))
+            threading.Thread(target=worker, daemon=True).start()
+
         bar = ttk.Frame(win)
         bar.pack(fill="x", padx=10, pady=(0, 10))
         ttk.Button(bar, text="Refresh", command=reload_profiles).pack(side="left", padx=2)
         ttk.Button(bar, text="Install .mobileprovision", command=install_prof).pack(side="left", padx=4)
+        ttk.Button(bar, text="Audit SSL / MDM", command=audit_ssl_profiles).pack(side="left", padx=4)
         ttk.Button(bar, text="Remove Selected", command=remove_prof).pack(side="right", padx=2)
         reload_profiles()
 

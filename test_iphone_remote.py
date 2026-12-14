@@ -156,11 +156,19 @@ class TestIOSPhoneController(unittest.TestCase):
         parsed = IOSCore.parse_provisioning_profiles(sample)
         self.assertEqual(parsed, [("12345678-1234-1234-1234-1234567890ab", "iOS Team Provisioning Profile: com.example.app")])
 
-        with patch.object(self.app, "run_ios_tool") as mock_tool:
+        with patch.object(self.app, "run_ios_tool") as mock_tool, \
+             patch("iphone_remote.subprocess.run", return_value=MagicMock(stdout="BurpSuite CA Profile", stderr="")) as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr, \
+             patch.object(self.app.root, "after", side_effect=lambda ms, fn: fn()):
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
             self.app.profiles_manager_dialog()
             mock_tool.assert_called_once()
             self.assertEqual(mock_tool.call_args[0][0], "ideviceprovision")
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            bar = win.winfo_children()[1]
+            audit_btn = bar.winfo_children()[2]
+            audit_btn.invoke()
+            self.assertIn("profile", mock_run.call_args[0][0])
             win.destroy()
 
 
