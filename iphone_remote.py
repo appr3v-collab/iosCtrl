@@ -797,3 +797,44 @@ class SyslogDiagnosticsMixin:
                 proc.terminate()
             except Exception:
                 pass
+
+class BackupRestoreMixin:
+    def start_ios_restore(self):
+        import os
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        restore_dir = self.restore_dir_var.get().strip() if hasattr(self, "restore_dir_var") else "/tmp/iosctrl_backups"
+        reboot = bool(self.restore_reboot_var.get()) if hasattr(self, "restore_reboot_var") else True
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        if not os.path.isdir(restore_dir):
+            self.set_status(f"Restore directory not found: {restore_dir}", "error")
+            return
+        if hasattr(self, "start_restore_btn"):
+            self.start_restore_btn.configure(state=tk.DISABLED)
+        self.set_status(f"Starting backup restore from {restore_dir}...", "busy")
+        threading.Thread(target=self._restore_worker, args=(restore_dir, udid, reboot), daemon=True).start()
+
+    def _restore_worker(self, restore_dir, udid, reboot):
+        import subprocess
+        from ios_core import BackupRestoreHelper
+        cmd = BackupRestoreHelper.build_restore_command(backup_dir=restore_dir, udid=udid, reboot=reboot)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            ok = proc.returncode == 0
+            msg = (proc.stdout or proc.stderr or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            ok, msg = False, str(exc)
+        self._ui_call(lambda: self._on_restore_complete(ok, msg))
+
+    def _on_restore_complete(self, ok, msg):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "start_restore_btn"):
+            self.start_restore_btn.configure(state=tk.NORMAL)
+        if ok:
+            self.set_status(f"Restore completed: {msg}", "ok")
+        else:
+            self.set_status(f"Restore failed: {msg}", "error")

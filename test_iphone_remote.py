@@ -289,3 +289,27 @@ class TestSyslogDiagnosticsHelperAndMixin(unittest.TestCase):
         app = DummySyslogApp()
         app.stop_syslog_stream()
         self.assertTrue(app._syslog_stop)
+
+class TestBackupRestoreHelperAndMixin(unittest.TestCase):
+    @patch("ios_core.shutil.which", return_value="/usr/bin/idevicebackup2")
+    def test_build_restore_command(self, _mock_which):
+        from ios_core import BackupRestoreHelper
+        cmd = BackupRestoreHelper.build_restore_command("/tmp/bk", udid="UDID5", reboot=True, system_domains=False)
+        self.assertEqual(cmd, ["/usr/bin/idevicebackup2", "-u", "UDID5", "restore", "--reboot", "/tmp/bk"])
+
+    def test_restore_mixin_complete_callbacks(self):
+        from iphone_remote import BackupRestoreMixin
+
+        class DummyRestoreApp(BackupRestoreMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+        app = DummyRestoreApp()
+        app._on_restore_complete(True, "Restored")
+        self.assertEqual(app.statuses[-1][1], "ok")
+        app._on_restore_complete(False, "Failed")
+        self.assertEqual(app.statuses[-1][1], "error")

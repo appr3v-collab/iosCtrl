@@ -53,3 +53,6 @@
 
 ### Live Syslog Diagnostics (`idevicesyslog`)
 - Optionally enter a process or keyword filter, click **Start Syslog** to stream device logs in a background thread, and click **Stop Syslog** to terminate the stream cleanly.
+
+### Backup Restore (`idevicebackup2 restore`)
+- Select a valid **Restore Dir**, toggle **Reboot** as needed, and click **Restore Backup** to restore a snapshot in the background.

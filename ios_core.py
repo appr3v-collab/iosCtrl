@@ -331,3 +331,26 @@ class SyslogDiagnosticsHelper:
         if not keyword or not keyword.strip():
             return True
         return keyword.strip().lower() in line.lower()
+
+class BackupRestoreHelper:
+    """Stateless helpers for restoring iOS backups via idevicebackup2 restore."""
+
+    @staticmethod
+    def build_restore_command(
+        backup_dir: str,
+        udid: str | None = None,
+        reboot: bool = True,
+        system_domains: bool = False,
+    ) -> list[str]:
+        import shutil
+        bin_path = shutil.which("idevicebackup2") or "idevicebackup2"
+        cmd = [bin_path]
+        if udid:
+            cmd.extend(["-u", udid])
+        cmd.append("restore")
+        if reboot:
+            cmd.append("--reboot")
+        if system_domains:
+            cmd.append("--system")
+        cmd.append(backup_dir)
+        return cmd

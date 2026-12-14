@@ -181,3 +181,18 @@ def attach_syslog_controls(app, parent):
     app.stop_syslog_btn = ttk.Button(box, text="Stop Syslog", command=app.stop_syslog_stream)
     app.stop_syslog_btn.pack(side=tk.LEFT)
     return box
+
+def attach_restore_controls(app, parent):
+    import tkinter as tk
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.restore_dir_var = tk.StringVar(value="/tmp/iosctrl_backups")
+    app.restore_reboot_var = tk.BooleanVar(value=True)
+    ttk.Label(box, text="Restore Dir:").pack(side=tk.LEFT, padx=(0, 4))
+    app.restore_dir_entry = ttk.Entry(box, textvariable=app.restore_dir_var, width=22)
+    app.restore_dir_entry.pack(side=tk.LEFT, padx=(0, 4))
+    app.restore_reboot_chk = ttk.Checkbutton(box, text="Reboot", variable=app.restore_reboot_var)
+    app.restore_reboot_chk.pack(side=tk.LEFT, padx=(0, 4))
+    app.start_restore_btn = ttk.Button(box, text="Restore Backup", command=app.start_ios_restore)
+    app.start_restore_btn.pack(side=tk.LEFT)
+    return box
