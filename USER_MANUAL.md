@@ -56,3 +56,6 @@
 
 ### Backup Restore (`idevicebackup2 restore`)
 - Select a valid **Restore Dir**, toggle **Reboot** as needed, and click **Restore Backup** to restore a snapshot in the background.
+
+### Headless UI & Worker Test Coverage
+- Headless tests mock `tkinter`/`ttk` widget builders in `ios_ui.py` and verify background worker paths for backup and restore mixins without requiring an X11 display.

@@ -313,3 +313,91 @@ class TestBackupRestoreHelperAndMixin(unittest.TestCase):
         self.assertEqual(app.statuses[-1][1], "ok")
         app._on_restore_complete(False, "Failed")
         self.assertEqual(app.statuses[-1][1], "error")
+
+class TestUiBuildersAndWorkers(unittest.TestCase):
+    def test_ui_attach_builders_headless(self):
+        import sys
+        import types
+        from unittest.mock import MagicMock
+
+        class DummyVar:
+            def __init__(self, value=None):
+                self.value = value
+
+            def get(self):
+                return self.value
+
+            def set(self, v):
+                self.value = v
+
+        class DummyWidget:
+            def __init__(self, *args, **kwargs):
+                self.kwargs = kwargs
+
+            def pack(self, *args, **kwargs):
+                return self
+
+            def configure(self, **kwargs):
+                self.kwargs.update(kwargs)
+
+            def drop_target_register(self, *args, **kwargs):
+                pass
+
+            def dnd_bind(self, *args, **kwargs):
+                pass
+
+        tk_mod = types.ModuleType("tkinter")
+        tk_mod.StringVar = lambda value=None, **kw: DummyVar(value)
+        tk_mod.BooleanVar = lambda value=False, **kw: DummyVar(value)
+        tk_mod.LEFT = "left"
+        tk_mod.DISABLED = "disabled"
+        tk_mod.NORMAL = "normal"
+
+        ttk_mod = types.ModuleType("tkinter.ttk")
+        ttk_mod.Frame = DummyWidget
+        ttk_mod.Label = DummyWidget
+        ttk_mod.Entry = DummyWidget
+        ttk_mod.Checkbutton = DummyWidget
+        ttk_mod.Button = DummyWidget
+        tk_mod.ttk = ttk_mod
+
+        with unittest.mock.patch.dict(sys.modules, {"tkinter": tk_mod, "tkinter.ttk": ttk_mod}):
+            import importlib
+            import ios_ui
+            importlib.reload(ios_ui)
+
+            app = types.SimpleNamespace(
+                on_ipa_drop=MagicMock(),
+                start_ios_backup=MagicMock(),
+                start_syslog_stream=MagicMock(),
+                stop_syslog_stream=MagicMock(),
+                start_ios_restore=MagicMock(),
+            )
+            parent = DummyWidget()
+            self.assertTrue(ios_ui.attach_ipa_drop_target(app, DummyWidget()))
+            self.assertIsNotNone(ios_ui.attach_backup_controls(app, parent))
+            self.assertIsNotNone(ios_ui.attach_syslog_controls(app, parent))
+            self.assertIsNotNone(ios_ui.attach_restore_controls(app, parent))
+
+    @patch("ios_core.shutil.which", return_value="/usr/bin/idevicebackup2")
+    @patch("iphone_remote.subprocess.run")
+    def test_backup_and_restore_workers(self, mock_run, _mock_which):
+        from iphone_remote import BackupManagerMixin, BackupRestoreMixin
+        mock_run.return_value = unittest.mock.MagicMock(returncode=0, stdout="OK", stderr="")
+
+        class DummyWorkerApp(BackupManagerMixin, BackupRestoreMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+            def _ui_call(self, fn):
+                fn()
+
+        app = DummyWorkerApp()
+        app._backup_worker("/tmp/bk", "UDID-W", False)
+        self.assertEqual(app.statuses[-1][1], "ok")
+        app._restore_worker("/tmp/bk", "UDID-W", True)
+        self.assertEqual(app.statuses[-1][1], "ok")
