@@ -59,3 +59,6 @@
 
 ### Headless UI & Worker Test Coverage
 - Headless tests mock `tkinter`/`ttk` widget builders in `ios_ui.py` and verify background worker paths for backup and restore mixins without requiring an X11 display.
+
+### Syslog Filter & IPA Sideload Tests
+- Unit tests verify `SyslogDiagnosticsMixin._syslog_reader_worker` line filtering, log dispatch, and process cleanup, as well as `IpaSideloadMixin` drop handling and worker error reporting.

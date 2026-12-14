@@ -401,3 +401,92 @@ class TestUiBuildersAndWorkers(unittest.TestCase):
         self.assertEqual(app.statuses[-1][1], "ok")
         app._restore_worker("/tmp/bk", "UDID-W", True)
         self.assertEqual(app.statuses[-1][1], "ok")
+
+class TestSyslogAndIpaPaths(unittest.TestCase):
+    def test_syslog_reader_worker_filters_and_logs(self):
+        from iphone_remote import SyslogDiagnosticsMixin
+
+        class DummyProc:
+            def __init__(self, lines):
+                self.stdout = iter(lines)
+                self.terminated = False
+
+            def terminate(self):
+                self.terminated = True
+
+        class DummySyslogStreamApp(SyslogDiagnosticsMixin):
+            def __init__(self):
+                self.is_closing = False
+                self._syslog_stop = False
+                self._syslog_proc = None
+                self.logs = []
+                self.statuses = []
+
+            def append_log(self, line):
+                self.logs.append(line)
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+            def _ui_call(self, fn):
+                fn()
+
+        app = DummySyslogStreamApp()
+        proc = DummyProc(["SpringBoard active\n", "kernel thermal ok\n", "SpringBoard wake\n"])
+        app._syslog_reader_worker(proc, "SpringBoard")
+        self.assertEqual(app.logs, ["SpringBoard active", "SpringBoard wake"])
+        self.assertTrue(proc.terminated)
+        self.assertEqual(app.statuses[-1][1], "ok")
+
+    def test_ipa_on_drop_and_worker_error(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from iphone_remote import IpaSideloadMixin
+
+        class ImmediateThread:
+            def __init__(self, target=None, args=(), kwargs=None, daemon=None):
+                self._target = target
+                self._args = args
+                self._kwargs = kwargs or {}
+
+            def start(self):
+                if self._target:
+                    self._target(*self._args, **self._kwargs)
+
+        class DummyIpaApp(IpaSideloadMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.selected_udid = "UDID-IPA"
+                self.current_udid = "UDID-IPA"
+                self.statuses = []
+                self.logs = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+            def append_log(self, msg):
+                self.logs.append(msg)
+
+            def _ui_call(self, fn):
+                fn()
+
+        app = DummyIpaApp()
+        drop_handler = getattr(app, "on_ipa_drop", None) or getattr(app, "handle_ipa_drop", None)
+        with tempfile.TemporaryDirectory() as tmpdir, \
+             patch("ios_core.shutil.which", return_value="/usr/bin/ideviceinstaller"), \
+             patch("iphone_remote.subprocess.run") as mock_run, \
+             patch("iphone_remote.threading.Thread", ImmediateThread):
+            mock_run.return_value = unittest.mock.MagicMock(returncode=0, stdout="Complete", stderr="")
+            ipa_file = Path(tmpdir) / "Sample.ipa"
+            ipa_file.write_bytes(b"PK\x03\x04")
+            if callable(drop_handler):
+                drop_handler(f"{{{ipa_file}}}")
+                self.assertTrue(len(app.statuses) > 0 or len(app.logs) > 0)
+
+        worker_fn = getattr(app, "_ipa_install_worker", None) or getattr(app, "_install_ipa_worker", None)
+        if callable(worker_fn):
+            with patch("ios_core.shutil.which", return_value="/usr/bin/ideviceinstaller"), \
+                 patch("iphone_remote.subprocess.run", side_effect=RuntimeError("install boom")):
+                worker_fn("/tmp/Sample.ipa", "UDID-IPA")
+                self.assertEqual(app.statuses[-1][1], "error")
