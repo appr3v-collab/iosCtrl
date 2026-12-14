@@ -115,6 +115,23 @@ class IOSCore:
         return profiles
 
     @staticmethod
+    def parse_battery_health(raw_text):
+        info = IOSCore.parse_device_info(raw_text)
+        cycles = info.get("CycleCount", info.get("BatteryCycleCount", "Unknown"))
+        design = info.get("DesignCapacity", "")
+        nominal = info.get("NominalChargeCapacity", info.get("AppleRawMaxCapacity", ""))
+        health_pct = "Unknown"
+        if design.isdigit() and nominal.isdigit() and int(design) > 0:
+            health_pct = f"{(int(nominal) / int(design)) * 100:.1f}%"
+        return (
+            f"Battery Health:    {health_pct}\n"
+            f"Cycle Count:       {cycles}\n"
+            f"Design Capacity:   {design or '?'} mAh\n"
+            f"Max Charge Cap:    {nominal or '?'} mAh\n"
+            f"Current Charge:    {info.get('CurrentCapacity', info.get('BatteryCurrentCapacity', '?'))}%"
+        )
+
+    @staticmethod
     def is_device_locked(raw_error_text):
         low = (raw_error_text or "").lower()
         return any(k in low for k in ("passwordprotected", "device is locked", "passcode", "pair record"))

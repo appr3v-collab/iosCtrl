@@ -1089,6 +1089,51 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             cmd.extend(["--udid", udid])
         threading.Thread(target=lambda: (subprocess.run(cmd, capture_output=True), self.update_status(f"Sent simulated push to {bid}")), daemon=True).start()
 
+    def battery_health_check(self):
+        self.update_status("Querying iPhone battery health & cycle count...")
+        def worker():
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            udid = self.selected_udid.get()
+            cmd = [pym, "diagnostics", "battery", "single"]
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            raw = res.stdout.strip() or res.stderr.strip()
+            if res.returncode != 0 or not raw:
+                _, raw = IOSCore.run_sync("ideviceinfo", ["-q", "com.apple.mobile.battery"], udid=udid, use_network=self.use_wifi.get(), timeout=6)
+            report = IOSCore.parse_battery_health(raw)
+            self.root.after(0, lambda: (self.diag_out.delete("1.0", "end"), self.diag_out.insert("1.0", report), self.update_status("Battery health report loaded.")))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def network_conditioner_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS Network Link Conditioner")
+        win.geometry("380x190")
+        win.resizable(False, False)
+        prof_var = tk.StringVar(value="3G")
+        row = ttk.Frame(win)
+        row.pack(fill="x", padx=12, pady=12)
+        ttk.Label(row, text="Profile:").pack(side="left")
+        cb = ttk.Combobox(row, textvariable=prof_var, values=["3G", "Edge", "LTE", "DSL", "Wi-Fi", "High Latency DNS", "Very Bad Network", "100% Loss"], width=20)
+        cb.pack(side="left", padx=6, fill="x", expand=True)
+
+        def _run_nc(args, msg):
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            udid = self.selected_udid.get()
+            cmd = [pym, "developer", "dvt", "network-conditioner"] + args
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            threading.Thread(target=lambda: (subprocess.run(cmd, capture_output=True), self.update_status(msg)), daemon=True).start()
+
+        btns = ttk.Frame(win)
+        btns.pack(pady=8)
+        ttk.Button(btns, text="Apply Profile", command=lambda: _run_nc(["set", prof_var.get()], f"Network Conditioner: {prof_var.get()}")).pack(side="left", padx=6)
+        ttk.Button(btns, text="Clear / Normal", command=lambda: _run_nc(["clear"], "Network Conditioner cleared.")).pack(side="left", padx=6)
+
     def check_activation_mdm(self):
         def on_info(out, rc):
             summary = IOSCore.parse_activation_mdm(out)

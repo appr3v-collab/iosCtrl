@@ -57,3 +57,8 @@ Run the application and test suite using the project virtual environment:
 - **[Record] / [Stop Rec]:** Records the iPhone screen directly to `./iphone_rec_<timestamp>.mp4` via `pymobiledevice3 developer dvt screen-recording`.
 - **[Send Push]:** Sends a simulated APNs push notification payload (`simulate-push`) to the selected bundle ID for testing notification behavior.
 - **[MDM / Activation]:** Audits ActivationState, `IsSupervised`, `HasCloudConfiguration`, and `BrickState` directly in the diagnostics output console.
+
+## 7. Battery Health, Sleep Screen & Network Link Conditioner
+- **[Sleep]:** Immediately locks and puts the iPhone screen to sleep over USB/Wi-Fi (`idevicediagnostics sleep`).
+- **[Battery Health]:** Queries battery cycle count, design capacity vs. nominal full-charge capacity (mAh), and calculated battery health percentage (`pymobiledevice3 diagnostics battery single`).
+- **[Net Cond] (Network Link Conditioner):** Simulates 3G, Edge, LTE, High Latency DNS, or 100% Packet Loss directly on the iPhone (`pymobiledevice3 developer dvt network-conditioner`) to test app resilience under weak connections.

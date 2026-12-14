@@ -308,6 +308,32 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.check_activation_mdm()
             mock_tool.assert_called_once()
 
+
+    def test_battery_health_and_network_conditioner(self):
+        raw_bat = "CycleCount: 215\nDesignCapacity: 3279\nNominalChargeCapacity: 3010\nCurrentCapacity: 84\n"
+        report = IOSCore.parse_battery_health(raw_bat)
+        self.assertIn("91.8%", report)
+        self.assertIn("215", report)
+
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout=raw_bat, stderr="")), \
+             patch("iphone_remote.threading.Thread") as mock_thr, \
+             patch.object(self.app.root, "after", side_effect=lambda ms, fn: fn()):
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.battery_health_check()
+            self.assertIn("91.8%", self.app.diag_out.get("1.0", "end"))
+
+        with patch("iphone_remote.subprocess.run") as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.network_conditioner_dialog()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            apply_btn, clear_btn = win.winfo_children()[1].winfo_children()
+            apply_btn.invoke()
+            self.assertIn("network-conditioner", mock_run.call_args[0][0])
+            clear_btn.invoke()
+            self.assertIn("clear", mock_run.call_args[0][0])
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
