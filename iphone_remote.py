@@ -838,6 +838,37 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         except Exception as e:
             self.update_status(f"PCAP error: {e}")
 
+    def on_ipa_drop(self, event):
+        raw = event.data.strip()
+        path = raw[1:-1] if (raw.startswith("{") and raw.endswith("}")) else raw.split()[0]
+        if path.lower().endswith(".ipa") and os.path.exists(path):
+            self.update_status(f"Installing dropped {os.path.basename(path)}...")
+            self.run_ios_tool("ideviceinstaller", ["install", path], timeout=90)
+        else:
+            self.update_status("Drop a valid .ipa file to sideload.")
+
+    def render_custom_macros(self):
+        if not hasattr(self, "macro_bar"):
+            return
+        for w in self.macro_bar.winfo_children():
+            w.destroy()
+        for idx, m in enumerate(self.custom_macros):
+            lbl, cmd = m.get("label", "Cmd"), m.get("cmd", "")
+            btn = ttk.Button(self.macro_bar, text=lbl, command=lambda c=cmd: self.run_shell_diag(c))
+            btn.pack(side="left", padx=2)
+            btn.bind("<Button-3>", lambda e, i=idx: (self.custom_macros.pop(i), self.save_config(), self.render_custom_macros()))
+
+    def save_custom_macro_dialog(self):
+        lbl = simpledialog.askstring("Save CLI Macro", "Macro Button Label:", parent=self.root)
+        if not lbl or not lbl.strip():
+            return
+        cmd = simpledialog.askstring("Save CLI Macro", "CLI Command:", initialvalue=self.custom_cmd_var.get(), parent=self.root)
+        if cmd and cmd.strip():
+            self.custom_macros.append({"label": lbl.strip(), "cmd": cmd.strip()})
+            self.save_config()
+            self.render_custom_macros()
+            self.update_status(f"Saved macro: {lbl.strip()}")
+
     def on_close(self):
         self.is_closing = True
         self.auto_refresh.set(False)

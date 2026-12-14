@@ -23,6 +23,7 @@ build: test
 	$(PYINSTALLER) --noconfirm --onefile --windowed \
 		--name $(APP_NAME) \
 		--collect-all sv_ttk \
+		--collect-all tkinterdnd2 \
 		--hidden-import PIL._tkinter_finder \
 		--add-data "USER_MANUAL.md:." \
 		$(ENTRY)

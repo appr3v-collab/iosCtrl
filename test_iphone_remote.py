@@ -187,6 +187,20 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("webinspector", mock_popen.call_args[0][0])
             win.destroy()
 
+
+    def test_ipa_drop_and_custom_macros(self):
+        with patch("iphone_remote.os.path.exists", return_value=True), \
+             patch.object(self.app, "run_ios_tool") as mock_tool:
+            ev = MagicMock(data="{/tmp/MySampleApp.ipa}")
+            self.app.on_ipa_drop(ev)
+            mock_tool.assert_called_with("ideviceinstaller", ["install", "/tmp/MySampleApp.ipa"], timeout=90)
+
+        with patch("iphone_remote.simpledialog.askstring", side_effect=["Serial", "ideviceinfo -k SerialNumber"]), \
+             patch.object(self.app, "save_config"):
+            self.app.save_custom_macro_dialog()
+            self.assertEqual(self.app.custom_macros[-1], {"label": "Serial", "cmd": "ideviceinfo -k SerialNumber"})
+            self.assertTrue(len(self.app.macro_bar.winfo_children()) >= 1)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

@@ -89,6 +89,10 @@ def build_ui(app):
     c_ent.pack(side="left", fill="x", expand=True, padx=(0, 4))
     c_ent.bind("<Return>", lambda e: app.run_shell_diag())
     ttk.Button(c_row, text="Run", width=7, command=app.run_shell_diag).pack(side="right")
+    ttk.Button(c_row, text="+ Macro", width=8, command=app.save_custom_macro_dialog).pack(side="right", padx=2)
+    app.macro_bar = ttk.Frame(diag_f)
+    app.macro_bar.pack(fill="x", padx=6, pady=(0, 4))
+    app.render_custom_macros()
     app.diag_out = tk.Text(diag_f, height=8, font=("DejaVu Sans Mono", 9), bg="#141414", fg="#66d9ef", relief="flat", padx=6, pady=6)
     app.diag_out.pack(fill="both", expand=True, padx=6, pady=(0, 6))
 

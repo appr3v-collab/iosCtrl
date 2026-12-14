@@ -3,3 +3,4 @@ sv-ttk
 pymobiledevice3
 pyinstaller
 coverage
+tkinterdnd2
