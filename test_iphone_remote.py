@@ -241,6 +241,41 @@ class TestIOSPhoneController(unittest.TestCase):
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             win.destroy()
 
+
+    def test_preview_refresh_telemetry_and_tooltip(self):
+        from PIL import Image
+        from iphone_remote import ToolTip
+
+        # ToolTip show & hide
+        tip = ToolTip(self.app.status_label, "Sample tooltip")
+        tip.show()
+        self.assertIsNotNone(tip.tip_win)
+        tip.hide()
+        self.assertIsNone(tip.tip_win)
+
+        # refresh_devices & poll_telemetry
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="00008110-NEWUDID\nBatteryCurrentCapacity: 88\nBatteryIsCharging: false\nTemperature: 2800\n", stderr="")), \
+             patch("iphone_remote.threading.Thread") as mock_thr, \
+             patch.object(self.app.root, "after", side_effect=lambda ms, fn: fn() if ms == 0 else 1):
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.refresh_devices()
+            self.assertEqual(self.app.selected_udid.get(), "00008110-NEWUDID")
+            self.app.poll_telemetry()
+            self.assertEqual(self.app.telemetry_var.get(), "Bat: 88% | 28.0°C")
+
+        # capture_preview & save_screenshot_dialog
+        def fake_shot(cmd, **kw):
+            out_png = cmd[-1]
+            Image.new("RGB", (390, 844), color="blue").save(out_png)
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with patch("iphone_remote.subprocess.run", side_effect=fake_shot), \
+             patch("iphone_remote.threading.Thread") as mock_thr, \
+             patch.object(self.app.root, "after", side_effect=lambda ms, fn: fn() if ms == 0 else 1):
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.capture_preview()
+            self.assertIsNotNone(self.app.preview_photo)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
