@@ -128,3 +128,18 @@ def attach_device_info_controls(app, parent):
     app.refresh_info_btn.pack(side=tk.LEFT, padx=(0, 6))
     ttk.Label(box, textvariable=app.device_status_var).pack(side=tk.LEFT)
     return box
+
+def attach_ifuse_browser_controls(app, parent):
+    import tkinter as tk
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.ifuse_bundle_var = tk.StringVar(value="")
+    app.ifuse_mount_var = tk.StringVar(value="/tmp/iosctrl_mnt")
+    ttk.Label(box, text="Bundle ID:").pack(side=tk.LEFT, padx=(0, 4))
+    app.ifuse_bundle_entry = ttk.Entry(box, textvariable=app.ifuse_bundle_var, width=18)
+    app.ifuse_bundle_entry.pack(side=tk.LEFT, padx=(0, 4))
+    app.ifuse_mount_btn = ttk.Button(box, text="Mount & Open", command=app.mount_and_open_ifuse)
+    app.ifuse_mount_btn.pack(side=tk.LEFT, padx=(0, 4))
+    app.ifuse_unmount_btn = ttk.Button(box, text="Unmount", command=app.unmount_ifuse)
+    app.ifuse_unmount_btn.pack(side=tk.LEFT)
+    return box

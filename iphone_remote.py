@@ -621,3 +621,52 @@ class DeviceNameInfoMixin:
         if hasattr(self, "refresh_info_btn"):
             self.refresh_info_btn.configure(state=tk.NORMAL)
         self.set_status(f"Status check failed: {err}", "error")
+
+class IfuseBrowserMixin:
+    def mount_and_open_ifuse(self):
+        import os
+        import subprocess
+        import threading
+        from ios_core import IfuseBrowserHelper
+        if getattr(self, "is_closing", False):
+            return
+        mountpoint = getattr(self, "ifuse_mount_var", None).get().strip() if hasattr(self, "ifuse_mount_var") else "/tmp/iosctrl_mnt"
+        bundle_id = getattr(self, "ifuse_bundle_var", None).get().strip() or None if hasattr(self, "ifuse_bundle_var") else None
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        os.makedirs(mountpoint, exist_ok=True)
+        self._active_ifuse_mount = mountpoint
+        self.set_status(f"Mounting {'app ' + bundle_id if bundle_id else 'Media'} at {mountpoint}...", "busy")
+        threading.Thread(target=self._ifuse_mount_worker, args=(mountpoint, udid, bundle_id), daemon=True).start()
+
+    def _ifuse_mount_worker(self, mountpoint, udid, bundle_id):
+        import subprocess
+        from ios_core import IfuseBrowserHelper
+        cmd = IfuseBrowserHelper.build_mount_command(mountpoint=mountpoint, udid=udid, bundle_id=bundle_id)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            if proc.returncode == 0:
+                subprocess.Popen(IfuseBrowserHelper.build_open_folder_command(mountpoint))
+                self._ui_call(lambda: self.set_status(f"Mounted {mountpoint}", "ok"))
+                return
+            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            err = str(exc)
+        self._ui_call(lambda: self.set_status(f"Mount failed: {err}", "error"))
+
+    def unmount_ifuse(self):
+        import subprocess
+        from ios_core import IfuseBrowserHelper
+        mountpoint = getattr(self, "_active_ifuse_mount", None) or (
+            self.ifuse_mount_var.get().strip() if hasattr(self, "ifuse_mount_var") else "/tmp/iosctrl_mnt"
+        )
+        cmd = IfuseBrowserHelper.build_unmount_command(mountpoint)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            if proc.returncode == 0:
+                self._active_ifuse_mount = None
+                self.set_status(f"Unmounted {mountpoint}", "ok")
+            else:
+                err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+                self.set_status(f"Unmount failed: {err}", "error")
+        except Exception as exc:
+            self.set_status(f"Unmount error: {exc}", "error")

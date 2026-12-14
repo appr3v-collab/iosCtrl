@@ -141,3 +141,15 @@ class TestDeviceNameInfoHelper(unittest.TestCase):
                 "is_supervised": "true",
             },
         )
+
+class TestIfuseBrowserHelper(unittest.TestCase):
+    @patch("ios_core.shutil.which", return_value="/usr/bin/ifuse")
+    def test_build_mount_command_media_and_documents(self, _mock_which):
+        media_cmd = IfuseBrowserHelper.build_mount_command("/tmp/mnt", udid="UDID1")
+        self.assertEqual(media_cmd, ["/usr/bin/ifuse", "-u", "UDID1", "/tmp/mnt"])
+        doc_cmd = IfuseBrowserHelper.build_mount_command("/tmp/mnt", udid="UDID1", bundle_id="com.apple.Pages")
+        self.assertEqual(doc_cmd, ["/usr/bin/ifuse", "-u", "UDID1", "--documents", "com.apple.Pages", "/tmp/mnt"])
+
+    @patch("ios_core.shutil.which", side_effect=lambda name: "/usr/bin/fusermount" if name == "fusermount" else None)
+    def test_build_unmount_command(self, _mock_which):
+        self.assertEqual(IfuseBrowserHelper.build_unmount_command("/tmp/mnt"), ["fusermount", "-u", "/tmp/mnt"])

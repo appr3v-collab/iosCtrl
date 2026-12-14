@@ -34,3 +34,7 @@
 ### Device Name & Supervision/Activation Inspector
 - Enter a new name and click **Rename** to run `idevicename` on the connected device.
 - Click **Inspect Status** to read `DeviceName`, `ActivationState`, and `IsSupervised` via `ideviceinfo`.
+
+### iOS Media & App Sandbox File Browser (`ifuse`)
+- Leave **Bundle ID** blank to mount iOS Media (DCIM/Downloads/Recordings), or enter a bundle ID to mount that app's `Documents` sandbox, then click **Mount & Open** to open it in the file manager.
+- Click **Unmount** (or unmount on close) to cleanly detach the filesystem.

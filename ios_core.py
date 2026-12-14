@@ -225,3 +225,36 @@ class DeviceNameInfoHelper:
             "activation_state": kv.get("ActivationState", "Unknown"),
             "is_supervised": kv.get("IsSupervised", "false"),
         }
+
+class IfuseBrowserHelper:
+    """Stateless helpers for mounting iOS media or app Documents sandboxes via ifuse."""
+
+    @staticmethod
+    def build_mount_command(
+        mountpoint: str,
+        udid: str | None = None,
+        bundle_id: str | None = None,
+    ) -> list[str]:
+        import shutil
+        ifuse_bin = shutil.which("ifuse") or "ifuse"
+        cmd = [ifuse_bin]
+        if udid:
+            cmd.extend(["-u", udid])
+        if bundle_id:
+            cmd.extend(["--documents", bundle_id])
+        cmd.append(mountpoint)
+        return cmd
+
+    @staticmethod
+    def build_unmount_command(mountpoint: str) -> list[str]:
+        import shutil
+        if shutil.which("fusermount"):
+            return ["fusermount", "-u", mountpoint]
+        umount_bin = shutil.which("umount") or "umount"
+        return [umount_bin, mountpoint]
+
+    @staticmethod
+    def build_open_folder_command(mountpoint: str) -> list[str]:
+        import shutil
+        opener = shutil.which("xdg-open") or "xdg-open"
+        return [opener, mountpoint]
