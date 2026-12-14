@@ -365,3 +365,70 @@ class UserManualHelper:
         if not p.exists():
             return f"User manual not found at: {manual_path}"
         return p.read_text(encoding="utf-8", errors="replace")
+
+class ManualViewerHelper:
+    """Stateless helpers for filtering and reloading manual text."""
+
+    @staticmethod
+    def filter_manual_text(text: str, query: str | None = None) -> str:
+        if not query or not query.strip():
+            return text
+        needle = query.strip().lower()
+        lines = text.splitlines()
+        matched = [line for line in lines if needle in line.lower()]
+        return "\n".join(matched) if matched else f"No matching lines for: {query.strip()}"
+
+class DeviceToolsHelper:
+    """Stateless helpers for iOS app list/uninstall, screenshot capture, and reboot commands."""
+
+    @staticmethod
+    def build_app_list_cmd(udid: str | None = None, user_only: bool = True) -> list[str]:
+        import shutil
+        exe = shutil.which("ideviceinstaller")
+        if not exe:
+            raise FileNotFoundError("ideviceinstaller not found in PATH")
+        cmd = [exe]
+        if udid and udid.strip():
+            cmd.extend(["-u", udid.strip()])
+        cmd.extend(["-l", "-o", "list_user" if user_only else "list_all"])
+        return cmd
+
+    @staticmethod
+    def build_app_uninstall_cmd(bundle_id: str, udid: str | None = None) -> list[str]:
+        import shutil
+        if not bundle_id or not bundle_id.strip():
+            raise ValueError("Bundle ID is required")
+        exe = shutil.which("ideviceinstaller")
+        if not exe:
+            raise FileNotFoundError("ideviceinstaller not found in PATH")
+        cmd = [exe]
+        if udid and udid.strip():
+            cmd.extend(["-u", udid.strip()])
+        cmd.extend(["-U", bundle_id.strip()])
+        return cmd
+
+    @staticmethod
+    def build_screenshot_cmd(output_path: str, udid: str | None = None) -> list[str]:
+        import shutil
+        if not output_path or not output_path.strip():
+            raise ValueError("Screenshot output path is required")
+        exe = shutil.which("idevicescreenshot")
+        if not exe:
+            raise FileNotFoundError("idevicescreenshot not found in PATH")
+        cmd = [exe]
+        if udid and udid.strip():
+            cmd.extend(["-u", udid.strip()])
+        cmd.append(output_path.strip())
+        return cmd
+
+    @staticmethod
+    def build_reboot_cmd(udid: str | None = None) -> list[str]:
+        import shutil
+        exe = shutil.which("idevicediagnostics")
+        if not exe:
+            raise FileNotFoundError("idevicediagnostics not found in PATH")
+        cmd = [exe]
+        if udid and udid.strip():
+            cmd.extend(["-u", udid.strip()])
+        cmd.append("restart")
+        return cmd

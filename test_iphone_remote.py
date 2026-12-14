@@ -556,3 +556,97 @@ class TestUserManualHelperAndMixin(unittest.TestCase):
             win = app.open_user_manual()
             self.assertIsNotNone(win)
             self.assertEqual(app.statuses[-1][1], "ok")
+
+class TestManualViewerSearchAndReload(unittest.TestCase):
+    def test_filter_and_reload_manual(self):
+        from unittest.mock import patch
+        from ios_core import ManualViewerHelper
+        from iphone_remote import ManualViewerSearchMixin
+
+        sample = "Alpha line\nBeta syslog entry\nGamma line"
+        self.assertEqual(ManualViewerHelper.filter_manual_text(sample, "syslog"), "Beta syslog entry")
+        self.assertIn("No matching lines for:", ManualViewerHelper.filter_manual_text(sample, "missing"))
+
+        class DummyApp(ManualViewerSearchMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+        app = DummyApp()
+        with patch("ios_core.UserManualHelper.load_manual_text", return_value=sample):
+            reloaded = app.reload_user_manual()
+            self.assertEqual(reloaded, sample)
+            self.assertEqual(app.statuses[-1][1], "ok")
+
+class TestDeviceToolsHelperAndMixin(unittest.TestCase):
+    @patch("ios_core.shutil.which", side_effect=lambda name: f"/usr/bin/{name}")
+    def test_device_tools_command_builders(self, _mock_which):
+        from ios_core import DeviceToolsHelper
+        self.assertEqual(
+            DeviceToolsHelper.build_app_list_cmd("UDID-1"),
+            ["/usr/bin/ideviceinstaller", "-u", "UDID-1", "-l", "-o", "list_user"],
+        )
+        self.assertEqual(
+            DeviceToolsHelper.build_app_uninstall_cmd("com.example.app", "UDID-1"),
+            ["/usr/bin/ideviceinstaller", "-u", "UDID-1", "-U", "com.example.app"],
+        )
+        self.assertEqual(
+            DeviceToolsHelper.build_screenshot_cmd("/tmp/shot.png", "UDID-1"),
+            ["/usr/bin/idevicescreenshot", "-u", "UDID-1", "/tmp/shot.png"],
+        )
+        self.assertEqual(
+            DeviceToolsHelper.build_reboot_cmd("UDID-1"),
+            ["/usr/bin/idevicediagnostics", "-u", "UDID-1", "restart"],
+        )
+
+    @patch("ios_core.shutil.which", side_effect=lambda name: f"/usr/bin/{name}")
+    @patch("iphone_remote.subprocess.run")
+    def test_device_tools_mixin_actions(self, mock_run, _mock_which):
+        from iphone_remote import DeviceToolsMixin
+        mock_run.return_value = unittest.mock.MagicMock(returncode=0, stdout="com.example.app - Demo", stderr="")
+
+        class ImmediateThread:
+            def __init__(self, target=None, args=(), kwargs=None, daemon=None):
+                self._target = target
+                self._args = args
+                self._kwargs = kwargs or {}
+
+            def start(self):
+                if self._target:
+                    self._target(*self._args, **self._kwargs)
+
+        class DummyVar:
+            def __init__(self, v=""):
+                self.v = v
+
+            def get(self):
+                return self.v
+
+        class DummyToolsApp(DeviceToolsMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.selected_udid = "UDID-1"
+                self.bundle_id_var = DummyVar("com.example.app")
+                self.logs = []
+                self.statuses = []
+
+            def append_log(self, line):
+                self.logs.append(line)
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+            def _ui_call(self, fn):
+                fn()
+
+        with patch("iphone_remote.threading.Thread", ImmediateThread):
+            app = DummyToolsApp()
+            app.list_installed_apps()
+            self.assertIn("com.example.app - Demo", app.logs)
+            app.uninstall_ios_app()
+            app.capture_ios_screenshot("/tmp/test_shot.png")
+            app.reboot_ios_device()
+            self.assertEqual(app.statuses[-1][1], "ok")

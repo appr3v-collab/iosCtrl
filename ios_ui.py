@@ -203,3 +203,35 @@ def attach_manual_controls(app, parent):
     app.open_manual_btn = ttk.Button(box, text="User Manual", command=app.open_user_manual)
     app.open_manual_btn.pack(side=tk.LEFT)
     return box
+
+def attach_manual_viewer_controls(app, parent):
+    import tkinter as tk
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.manual_search_var = tk.StringVar(value="")
+    ttk.Label(box, text="Manual Search:").pack(side=tk.LEFT, padx=(0, 4))
+    app.manual_search_entry = ttk.Entry(box, textvariable=app.manual_search_var, width=20)
+    app.manual_search_entry.pack(side=tk.LEFT, padx=(0, 4))
+    app.manual_filter_btn = ttk.Button(box, text="Filter Manual", command=app.filter_user_manual)
+    app.manual_filter_btn.pack(side=tk.LEFT, padx=(0, 4))
+    app.manual_reload_btn = ttk.Button(box, text="Reload Manual", command=app.reload_user_manual)
+    app.manual_reload_btn.pack(side=tk.LEFT)
+    return box
+
+def attach_device_tools_controls(app, parent):
+    import tkinter as tk
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.bundle_id_var = tk.StringVar(value="")
+    ttk.Label(box, text="Bundle ID:").pack(side=tk.LEFT, padx=(0, 4))
+    app.bundle_id_entry = ttk.Entry(box, textvariable=app.bundle_id_var, width=22)
+    app.bundle_id_entry.pack(side=tk.LEFT, padx=(0, 4))
+    app.list_apps_btn = ttk.Button(box, text="List Apps", command=app.list_installed_apps)
+    app.list_apps_btn.pack(side=tk.LEFT, padx=(0, 4))
+    app.uninstall_app_btn = ttk.Button(box, text="Uninstall App", command=app.uninstall_ios_app)
+    app.uninstall_app_btn.pack(side=tk.LEFT, padx=(0, 4))
+    app.screenshot_btn = ttk.Button(box, text="Screenshot", command=app.capture_ios_screenshot)
+    app.screenshot_btn.pack(side=tk.LEFT, padx=(0, 4))
+    app.reboot_btn = ttk.Button(box, text="Reboot Device", command=app.reboot_ios_device)
+    app.reboot_btn.pack(side=tk.LEFT)
+    return box

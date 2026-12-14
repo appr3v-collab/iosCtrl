@@ -65,3 +65,12 @@
 
 ### In-App User Manual Viewer
 - Click **User Manual** to open a read-only viewer window inside `iosCtrl` populated directly from `USER_MANUAL.md`.
+
+### Manual Search & Reload
+- Filter lines inside the User Manual view by keyword or reload the latest `USER_MANUAL.md` contents from disk without restarting `iosCtrl`.
+
+### App Management, Screenshot & Reboot
+- **List Apps**: Queries installed user apps via `ideviceinstaller -l -o list_user`.
+- **Uninstall App**: Removes the specified bundle ID via `ideviceinstaller -U <bundle_id>`.
+- **Screenshot**: Captures a PNG screenshot directly from the connected iOS device via `idevicescreenshot`.
+- **Reboot Device**: Restarts the connected iOS device via `idevicediagnostics restart`.

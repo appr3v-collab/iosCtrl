@@ -857,3 +857,112 @@ class UserManualMixin:
         if hasattr(self, "set_status"):
             self.set_status("Opened User Manual viewer.", "ok")
         return win
+
+class ManualViewerSearchMixin:
+    def _set_manual_viewer_text(self, content: str):
+        import tkinter as tk
+        txt = getattr(self, "_manual_text_widget", None)
+        if txt is not None:
+            txt.configure(state=tk.NORMAL)
+            txt.delete("1.0", tk.END)
+            txt.insert(tk.END, content)
+            txt.configure(state=tk.DISABLED)
+
+    def filter_user_manual(self):
+        from ios_core import ManualViewerHelper, UserManualHelper
+        if getattr(self, "is_closing", False):
+            return
+        query = self.manual_search_var.get() if hasattr(self, "manual_search_var") else ""
+        raw_text = getattr(self, "_manual_raw_text", None)
+        if raw_text is None:
+            raw_text = UserManualHelper.load_manual_text()
+            self._manual_raw_text = raw_text
+        filtered = ManualViewerHelper.filter_manual_text(raw_text, query)
+        self._set_manual_viewer_text(filtered)
+        if hasattr(self, "set_status"):
+            self.set_status("Filtered User Manual text.", "ok")
+        return filtered
+
+    def reload_user_manual(self):
+        from ios_core import UserManualHelper
+        if getattr(self, "is_closing", False):
+            return
+        fresh = UserManualHelper.load_manual_text()
+        self._manual_raw_text = fresh
+        self._set_manual_viewer_text(fresh)
+        if hasattr(self, "set_status"):
+            self.set_status("Reloaded User Manual from disk.", "ok")
+        return fresh
+
+class DeviceToolsMixin:
+    def _run_device_tool_worker(self, cmd: list[str], success_msg: str):
+        import subprocess
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            if getattr(self, "is_closing", False):
+                return
+            if res.returncode == 0:
+                if res.stdout and hasattr(self, "append_log"):
+                    self._ui_call(lambda: self.append_log(res.stdout.strip()))
+                if hasattr(self, "set_status"):
+                    self._ui_call(lambda: self.set_status(success_msg, "ok"))
+            else:
+                err = (res.stderr or res.stdout or f"Exit code {res.returncode}").strip()
+                if hasattr(self, "set_status"):
+                    self._ui_call(lambda: self.set_status(f"Command failed: {err}", "error"))
+        except Exception as exc:
+            if not getattr(self, "is_closing", False) and hasattr(self, "set_status"):
+                self._ui_call(lambda: self.set_status(f"Device tool error: {exc}", "error"))
+
+    def list_installed_apps(self):
+        import threading
+        from ios_core import DeviceToolsHelper
+        if getattr(self, "is_closing", False):
+            return
+        udid = getattr(self, "selected_udid", None)
+        cmd = DeviceToolsHelper.build_app_list_cmd(udid=udid)
+        threading.Thread(
+            target=self._run_device_tool_worker,
+            args=(cmd, "Listed installed iOS apps."),
+            daemon=True,
+        ).start()
+
+    def uninstall_ios_app(self):
+        import threading
+        from ios_core import DeviceToolsHelper
+        if getattr(self, "is_closing", False):
+            return
+        bundle_id = self.bundle_id_var.get().strip() if hasattr(self, "bundle_id_var") else ""
+        udid = getattr(self, "selected_udid", None)
+        cmd = DeviceToolsHelper.build_app_uninstall_cmd(bundle_id=bundle_id, udid=udid)
+        threading.Thread(
+            target=self._run_device_tool_worker,
+            args=(cmd, f"Uninstalled {bundle_id}."),
+            daemon=True,
+        ).start()
+
+    def capture_ios_screenshot(self, output_path: str = "/tmp/ios_screenshot.png"):
+        import threading
+        from ios_core import DeviceToolsHelper
+        if getattr(self, "is_closing", False):
+            return
+        udid = getattr(self, "selected_udid", None)
+        cmd = DeviceToolsHelper.build_screenshot_cmd(output_path=output_path, udid=udid)
+        threading.Thread(
+            target=self._run_device_tool_worker,
+            args=(cmd, f"Saved screenshot to {output_path}."),
+            daemon=True,
+        ).start()
+
+    def reboot_ios_device(self):
+        import threading
+        from ios_core import DeviceToolsHelper
+        if getattr(self, "is_closing", False):
+            return
+        udid = getattr(self, "selected_udid", None)
+        cmd = DeviceToolsHelper.build_reboot_cmd(udid=udid)
+        threading.Thread(
+            target=self._run_device_tool_worker,
+            args=(cmd, "Sent reboot command to device."),
+            daemon=True,
+        ).start()
