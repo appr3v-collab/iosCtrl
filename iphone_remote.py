@@ -555,6 +555,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.after_ids = []
         self.syslog_proc = None
         self.pcap_proc = None
+        self.webinspector_proc = None
         self.pcap_file = None
         self.iproxy_procs = []
 
@@ -720,6 +721,50 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ttk.Button(top_f, text="Kill PID", command=kill_selected).pack(side="right")
         refresh_procs()
 
+    def web_inspector_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS Safari & WebView Inspector")
+        win.geometry("540x320")
+        box = tk.Text(win, font=("DejaVu Sans Mono", 9), bg="#1e1e1e", fg="#66d9ef", padx=10, pady=10)
+        box.pack(fill="both", expand=True, padx=10, pady=(10, 6))
+
+        def _pym_bin():
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            return pym if os.path.exists(pym) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+
+        def refresh_tabs():
+            box.delete("1.0", "end")
+            box.insert("1.0", "Querying open Safari & WKWebView tabs (enable Settings -> Safari -> Advanced -> Web Inspector)...")
+            def worker():
+                udid = self.selected_udid.get()
+                cmd = [_pym_bin(), "webinspector", "opened-tabs"]
+                if udid and udid != "No iOS devices found":
+                    cmd.extend(["--udid", udid])
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                out = res.stdout.strip() or res.stderr.strip() or "(No open inspectable tabs found)"
+                self.root.after(0, lambda: (box.delete("1.0", "end"), box.insert("1.0", out)))
+            threading.Thread(target=worker, daemon=True).start()
+
+        def start_bridge():
+            if self.webinspector_proc:
+                self.update_status("Web Inspector bridge is already running.")
+                return
+            udid = self.selected_udid.get()
+            cmd = [_pym_bin(), "webinspector", "launch"]
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            try:
+                self.webinspector_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.update_status("Started Safari Web Inspector debugging bridge.")
+            except Exception as e:
+                self.update_status(f"Web Inspector error: {e}")
+
+        bar = ttk.Frame(win)
+        bar.pack(fill="x", padx=10, pady=(0, 10))
+        ttk.Button(bar, text="Refresh Open Tabs", command=refresh_tabs).pack(side="left", padx=2)
+        ttk.Button(bar, text="Launch Debug Bridge", command=start_bridge).pack(side="right", padx=2)
+        refresh_tabs()
+
     def profiles_manager_dialog(self):
         win = tk.Toplevel(self.root)
         win.title("iOS Provisioning Profiles & Certificates")
@@ -806,7 +851,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.save_config()
         except Exception:
             pass
-        for pr in [self.syslog_proc, self.pcap_proc] + list(self.iproxy_procs):
+        for pr in [self.syslog_proc, self.pcap_proc, self.webinspector_proc] + list(self.iproxy_procs):
             if pr:
                 try:
                     pr.terminate()

@@ -170,6 +170,23 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.rename_device_dialog()
             mock_tool.assert_called_with("idevicename", ["Abbas iPhone"])
 
+
+    def test_web_inspector_dialog(self):
+        fake_proc = MagicMock()
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(stdout="com.apple.mobilesafari: https://example.com", stderr="")) as mock_run, \
+             patch("iphone_remote.subprocess.Popen", return_value=fake_proc) as mock_popen, \
+             patch("iphone_remote.threading.Thread") as mock_thr, \
+             patch.object(self.app.root, "after", side_effect=lambda ms, fn: fn()):
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.web_inspector_dialog()
+            self.assertIn("opened-tabs", mock_run.call_args[0][0])
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            bar = win.winfo_children()[1]
+            _, bridge_btn = bar.winfo_children()
+            bridge_btn.invoke()
+            self.assertIn("webinspector", mock_popen.call_args[0][0])
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
