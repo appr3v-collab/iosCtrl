@@ -64,8 +64,9 @@ def build_ui(app):
     ttk.Button(p_grid, text="Profiles", command=app.profiles_manager_dialog).grid(row=2, column=2, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(p_grid, text="Web Inspect", command=app.web_inspector_dialog).grid(row=2, column=3, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(p_grid, text="Sleep", command=lambda: app.run_ios_tool("idevicediagnostics", ["sleep"])).grid(row=3, column=0, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Battery Health", command=app.battery_health_check).grid(row=3, column=1, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Net Cond", command=app.network_conditioner_dialog).grid(row=3, column=3, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Battery", command=app.battery_health_check).grid(row=3, column=1, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Net Cond", command=app.network_conditioner_dialog).grid(row=3, column=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Access / UI", command=app.accessibility_dialog).grid(row=3, column=3, sticky="ew", padx=2, pady=(4, 0))
 
     app_f = ttk.LabelFrame(app.tab_ctrl, text="iOS App & .IPA Manager")
     app_f.pack(fill="x", **pad)

@@ -334,6 +334,19 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("clear", mock_run.call_args[0][0])
             win.destroy()
 
+
+    def test_accessibility_overrides_dialog(self):
+        with patch("iphone_remote.subprocess.run") as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.accessibility_dialog()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            dark_btn = win.winfo_children()[0].winfo_children()[0]
+            dark_btn.invoke()
+            self.assertIn("accessibility", mock_run.call_args[0][0])
+            self.assertIn("dark", mock_run.call_args[0][0])
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

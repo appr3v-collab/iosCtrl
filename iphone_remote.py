@@ -1107,6 +1107,39 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.root.after(0, lambda: (self.diag_out.delete("1.0", "end"), self.diag_out.insert("1.0", report), self.update_status("Battery health report loaded.")))
         threading.Thread(target=worker, daemon=True).start()
 
+    def accessibility_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS Accessibility & Appearance Overrides")
+        win.geometry("420x230")
+        win.resizable(False, False)
+
+        def _set_acc(key, val):
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            udid = self.selected_udid.get()
+            cmd = [pym, "developer", "dvt", "accessibility", "set", key, str(val)]
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            threading.Thread(target=lambda: (subprocess.run(cmd, capture_output=True), self.update_status(f"iOS Accessibility: {key} = {val}")), daemon=True).start()
+
+        grid = ttk.Frame(win)
+        grid.pack(fill="both", expand=True, padx=12, pady=12)
+        for c in range(2):
+            grid.columnconfigure(c, weight=1, uniform="ac")
+        toggles = [
+            ("Dark Appearance", "Appearance", "dark"),
+            ("Light Appearance", "Appearance", "light"),
+            ("Bold Text ON", "BoldText", "1"),
+            ("Bold Text OFF", "BoldText", "0"),
+            ("Reduce Motion ON", "ReduceMotion", "1"),
+            ("Reduce Motion OFF", "ReduceMotion", "0"),
+            ("Increase Contrast ON", "IncreaseContrast", "1"),
+            ("Increase Contrast OFF", "IncreaseContrast", "0"),
+        ]
+        for idx, (lbl, k, v) in enumerate(toggles):
+            ttk.Button(grid, text=lbl, command=lambda key=k, val=v: _set_acc(key, val)).grid(row=idx // 2, column=idx % 2, sticky="ew", padx=4, pady=4)
+
     def network_conditioner_dialog(self):
         win = tk.Toplevel(self.root)
         win.title("iOS Network Link Conditioner")
