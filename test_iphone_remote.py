@@ -201,6 +201,46 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertEqual(self.app.custom_macros[-1], {"label": "Serial", "cmd": "ideviceinfo -k SerialNumber"})
             self.assertTrue(len(self.app.macro_bar.winfo_children()) >= 1)
 
+
+    def test_preview_apps_syslog_and_dialogs(self):
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout='com.apple.mobilesafari, "17.0", "Safari"\n', stderr="")), \
+             patch("iphone_remote.threading.Thread") as mock_thr, \
+             patch.object(self.app.root, "after", side_effect=lambda ms, fn: fn()):
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.load_apps()
+            self.assertIn("com.apple.mobilesafari (Safari)", list(self.app.app_combo["values"]))
+            self.app.launch_or_kill_app("launch")
+            self.app.launch_or_kill_app("kill")
+            self.app.run_shell_diag("idevicedate")
+
+        with patch("iphone_remote.messagebox.askyesno", return_value=True), \
+             patch.object(self.app, "run_ios_tool") as mock_tool:
+            self.app.uninstall_app()
+            mock_tool.assert_called_once()
+
+        with patch("iphone_remote.filedialog.askopenfilename", return_value="/tmp/Demo.ipa"), \
+             patch.object(self.app, "run_ios_tool") as mock_tool:
+            self.app.install_ipa_dialog()
+            mock_tool.assert_called_with("ideviceinstaller", ["install", "/tmp/Demo.ipa"], timeout=90)
+
+        with patch("iphone_remote.subprocess.Popen", return_value=MagicMock(pid=999, stdout=["line1\n"])) as mock_popen, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.start_syslog()
+            self.app.stop_syslog()
+            self.app.iproxy_dialog()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            win.winfo_children()[0].winfo_children()[-1].invoke()
+            self.assertEqual(mock_popen.call_args[0][0][:3], ["iproxy", "2222", "22"])
+            win.destroy()
+
+        with patch("iphone_remote.IOSCore.run_sync", return_value=(0, "DeviceName: MyPhone\nProductVersion: 17.5")), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.device_specs_dialog()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
