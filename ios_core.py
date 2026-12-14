@@ -354,3 +354,14 @@ class BackupRestoreHelper:
             cmd.append("--system")
         cmd.append(backup_dir)
         return cmd
+
+class UserManualHelper:
+    """Stateless helper for loading in-app user manual text from USER_MANUAL.md."""
+
+    @staticmethod
+    def load_manual_text(manual_path: str = "/home/abbas/pyProjects/iosCtrl/USER_MANUAL.md") -> str:
+        from pathlib import Path
+        p = Path(manual_path)
+        if not p.exists():
+            return f"User manual not found at: {manual_path}"
+        return p.read_text(encoding="utf-8", errors="replace")

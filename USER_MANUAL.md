@@ -62,3 +62,6 @@
 
 ### Syslog Filter & IPA Sideload Tests
 - Unit tests verify `SyslogDiagnosticsMixin._syslog_reader_worker` line filtering, log dispatch, and process cleanup, as well as `IpaSideloadMixin` drop handling and worker error reporting.
+
+### In-App User Manual Viewer
+- Click **User Manual** to open a read-only viewer window inside `iosCtrl` populated directly from `USER_MANUAL.md`.

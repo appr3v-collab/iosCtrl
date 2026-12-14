@@ -490,3 +490,69 @@ class TestSyslogAndIpaPaths(unittest.TestCase):
                  patch("iphone_remote.subprocess.run", side_effect=RuntimeError("install boom")):
                 worker_fn("/tmp/Sample.ipa", "UDID-IPA")
                 self.assertEqual(app.statuses[-1][1], "error")
+
+class TestUserManualHelperAndMixin(unittest.TestCase):
+    def test_load_manual_text_and_mixin(self):
+        import sys
+        import tempfile
+        import types
+        from pathlib import Path
+        from ios_core import UserManualHelper
+        from iphone_remote import UserManualMixin
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            mpath = Path(tmpdir) / "USER_MANUAL.md"
+            mpath.write_text("# iosCtrl Manual\nSample section.\n", encoding="utf-8")
+            loaded = UserManualHelper.load_manual_text(str(mpath))
+            self.assertIn("Sample section.", loaded)
+
+        class DummyText:
+            def __init__(self, *args, **kwargs):
+                self.content = []
+                self.kwargs = kwargs
+
+            def pack(self, *args, **kwargs):
+                return self
+
+            def insert(self, _idx, text):
+                self.content.append(text)
+
+            def configure(self, **kwargs):
+                self.kwargs.update(kwargs)
+
+        class DummyWin:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def title(self, *args):
+                pass
+
+            def geometry(self, *args):
+                pass
+
+        tk_mod = types.ModuleType("tkinter")
+        tk_mod.Toplevel = DummyWin
+        tk_mod.WORD = "word"
+        tk_mod.END = "end"
+        tk_mod.BOTH = "both"
+        tk_mod.DISABLED = "disabled"
+
+        st_mod = types.ModuleType("tkinter.scrolledtext")
+        st_mod.ScrolledText = DummyText
+        tk_mod.scrolledtext = st_mod
+
+        class DummyManualApp(UserManualMixin):
+            def __init__(self):
+                self.is_closing = False
+                self.root = None
+                self.statuses = []
+
+            def set_status(self, msg, kind="info"):
+                self.statuses.append((msg, kind))
+
+        with unittest.mock.patch.dict(sys.modules, {"tkinter": tk_mod, "tkinter.scrolledtext": st_mod}), \
+             unittest.mock.patch("ios_core.UserManualHelper.load_manual_text", return_value="Manual body"):
+            app = DummyManualApp()
+            win = app.open_user_manual()
+            self.assertIsNotNone(win)
+            self.assertEqual(app.statuses[-1][1], "ok")

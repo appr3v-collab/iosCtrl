@@ -838,3 +838,22 @@ class BackupRestoreMixin:
             self.set_status(f"Restore completed: {msg}", "ok")
         else:
             self.set_status(f"Restore failed: {msg}", "error")
+
+class UserManualMixin:
+    def open_user_manual(self):
+        import tkinter as tk
+        from tkinter import scrolledtext
+        from ios_core import UserManualHelper
+        if getattr(self, "is_closing", False):
+            return
+        content = UserManualHelper.load_manual_text()
+        win = tk.Toplevel(getattr(self, "root", None))
+        win.title("iosCtrl User Manual")
+        win.geometry("760x520")
+        txt = scrolledtext.ScrolledText(win, wrap=tk.WORD)
+        txt.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+        txt.insert(tk.END, content)
+        txt.configure(state=tk.DISABLED)
+        if hasattr(self, "set_status"):
+            self.set_status("Opened User Manual viewer.", "ok")
+        return win

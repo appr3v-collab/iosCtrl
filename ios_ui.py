@@ -196,3 +196,10 @@ def attach_restore_controls(app, parent):
     app.start_restore_btn = ttk.Button(box, text="Restore Backup", command=app.start_ios_restore)
     app.start_restore_btn.pack(side=tk.LEFT)
     return box
+
+def attach_manual_controls(app, parent):
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.open_manual_btn = ttk.Button(box, text="User Manual", command=app.open_user_manual)
+    app.open_manual_btn.pack(side=tk.LEFT)
+    return box
