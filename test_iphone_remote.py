@@ -372,6 +372,15 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("icon", cmd)
             self.assertIn("com.apple.mobilesafari", cmd)
 
+
+    def test_user_guide_tooltips_attached(self):
+        self.assertTrue(hasattr(self.app, "tooltips"))
+        self.assertGreaterEqual(len(self.app.tooltips), 35)
+        tip_texts = [t.text for t in self.app.tooltips]
+        self.assertTrue(any("RemoteXPC tunneld" in t for t in tip_texts))
+        self.assertTrue(any("ifuse" in t for t in tip_texts))
+        self.assertTrue(any("screen-recording" in t for t in tip_texts))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

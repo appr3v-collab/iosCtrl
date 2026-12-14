@@ -126,6 +126,7 @@ def build_ui(app):
         with open(m_path, encoding="utf-8") as f:
             m_txt.insert("1.0", f.read())
     m_txt.config(state="disabled")
+    apply_user_guide_tooltips(app)
 
 def attach_wifi_sync_controls(app, parent):
     import tkinter as tk
@@ -258,3 +259,78 @@ def attach_device_tools_controls(app, parent):
     app.reboot_btn = ttk.Button(box, text="Reboot Device", command=app.reboot_ios_device)
     app.reboot_btn.pack(side=tk.LEFT)
     return box
+
+def apply_user_guide_tooltips(app):
+    from iphone_remote import ToolTip
+    app.tooltips = []
+    guide_map = {
+        "Refresh": "Scan for USB and Wi-Fi paired iOS devices (idevice_id).",
+        "Wi-Fi (-n)": "Include wireless-paired iOS devices on the local network (-n).",
+        "Trust/Pair": "Initiate USB pairing handshake (unlock iPhone and tap Trust).",
+        "Specs": "Inspect device model, iOS version, UDID, serial, CPU, and storage.",
+        "Tunnel": "Check 127.0.0.1:49151 and start RemoteXPC tunneld via pkexec (required for iOS 17+).",
+        "Wi-Fi Sync": "Enable wireless pairing over USB (idevicepair wifi on) for cable-free access.",
+        "Rename": "Change the iPhone display name via idevicename.",
+        "Theme": "Cycle UI theme: Dark -> Light -> Default (saved to ~/.ios_remote_cfg.json).",
+        "Refresh Screen": "Capture a live screenshot from the unlocked iPhone display.",
+        "Save PNG": "Save a full-resolution PNG screenshot to ./iphone_screen_<timestamp>.png.",
+        "Record": "Record the iPhone display to ./iphone_rec_<timestamp>.mp4 (dvt screen-recording).",
+        "Stop Rec": "Stop active screen recording and finalize the .mp4 video file.",
+        "Auto (1.5s)": "Continuously refresh the iPhone screen preview every 1.5 seconds.",
+        "Ports (iproxy)": "Forward local PC TCP ports to iOS TCP ports over USB (iproxy).",
+        "GPS Spoof": "Set simulated GPS coordinates, play a .gpx route, or reset real hardware GPS.",
+        "Reboot": "Cleanly restart the connected iPhone (idevicediagnostics restart).",
+        "Backup": "Run a full unencrypted device backup to a local folder (idevicebackup2).",
+        "Mount Files": "Mount shared iPhone Media/DCIM or selected app Documents sandbox via ifuse.",
+        "Unmount": "Safely unmount ~/ios_mount (fusermount -u).",
+        "Crash Logs": "Download iOS crash reports into ./ios_crash_logs/ (idevicecrashreport).",
+        "Shutdown": "Power off the connected iPhone (idevicediagnostics shutdown).",
+        "Processes": "Open live CPU & RAM process monitor (dvt sysmon) with 1-click kill.",
+        "Capture PCAP": "Stream raw USB network packets to ./ios_capture_<timestamp>.pcap.",
+        "Stop PCAP": "Stop USB packet capture and optionally open the .pcap in Wireshark.",
+        "Profiles": "Manage .mobileprovision profiles and audit SSL root / MDM profiles.",
+        "Web Inspect": "List open Safari/WKWebView tabs and launch the Web Inspector bridge.",
+        "Sleep": "Immediately lock and put the iPhone screen to sleep (idevicediagnostics sleep).",
+        "Battery": "Check battery cycle count, design vs. nominal capacity (mAh), and health %.",
+        "Net Cond": "Simulate 3G, Edge, LTE, High Latency DNS, or 100% Packet Loss on the iPhone.",
+        "Access / UI": "Toggle iOS Dark/Light Appearance, Bold Text, Reduce Motion, and Contrast.",
+        "+Sys": "Include system bundle IDs (com.apple.*) when loading installed apps.",
+        "Load": "List installed iOS apps via ideviceinstaller.",
+        "Launch": "Launch the selected bundle ID on the iPhone (requires Developer Mode).",
+        "Kill": "Terminate the running app process (requires Developer Mode).",
+        "Install .IPA": "Select and sideload a signed .ipa package (or drag & drop onto window).",
+        "Uninstall": "Uninstall the selected bundle ID from the iPhone.",
+        "Send Push": "Send a simulated APNs push notification payload to the selected bundle ID.",
+        "App Icon": "Extract the high-resolution PNG icon for the selected bundle ID.",
+        "MDM / Activation": "Audit ActivationState, IsSupervised, HasCloudConfiguration, and BrickState.",
+        "+ Macro": "Save the current CLI command as a 1-click macro button (right-click to delete).",
+        "Run": "Execute the custom libimobiledevice / CLI diagnostic command.",
+        "Start": "Start streaming real-time iOS system logs (idevicesyslog).",
+        "Stop": "Stop the active iOS syslog stream.",
+        "Clear": "Clear all text from the iOS syslog viewer.",
+    }
+    widget_tips = [
+        (getattr(app, "device_combo", None), "Select target iOS device UDID (or No iOS devices found)."),
+        (getattr(app, "app_combo", None), "Select an installed bundle ID or type to filter loaded apps."),
+        (getattr(app, "screen_lbl", None), "Live iPhone screen preview (drag any .ipa file onto window to install)."),
+        (getattr(app, "diag_out", None), "Diagnostic output console for specs, MDM audit, battery health, and CLI commands."),
+        (getattr(app, "syslog_text", None), "Real-time iOS syslog output stream (filtered by keyword)."),
+        (getattr(app, "status_label", None), "Status bar: Green = Ready/OK, Amber = Busy, Red = Error."),
+    ]
+    for w, tip_txt in widget_tips:
+        if w is not None:
+            app.tooltips.append(ToolTip(w, tip_txt))
+
+    def _walk(node):
+        for child in node.winfo_children():
+            try:
+                lbl = str(child.cget("text")).strip()
+                if lbl in guide_map:
+                    app.tooltips.append(ToolTip(child, guide_map[lbl]))
+            except Exception:
+                pass
+            if isinstance(child, ttk.Entry) and child is not getattr(app, "app_combo", None):
+                app.tooltips.append(ToolTip(child, "Enter custom diagnostic CLI command or live syslog filter keyword."))
+            _walk(child)
+
+    _walk(app.root)
