@@ -10,7 +10,10 @@ def build_ui(app):
     ttk.Button(top, text="Refresh", width=8, command=app.refresh_devices).pack(side="left", padx=2)
     ttk.Checkbutton(top, text="Wi-Fi (-n)", variable=app.use_wifi).pack(side="left", padx=4)
     ttk.Button(top, text="Trust/Pair", width=10, command=app.pair_device).pack(side="left", padx=2)
-    ttk.Button(top, text="Specs", width=7, command=app.device_specs_dialog).pack(side="left", padx=2)
+    ttk.Button(top, text="Specs", width=6, command=app.device_specs_dialog).pack(side="left", padx=2)
+    ttk.Button(top, text="Tunnel", width=7, command=app.start_tunneld).pack(side="left", padx=2)
+    ttk.Button(top, text="Wi-Fi Sync", width=10, command=app.enable_wifi_sync).pack(side="left", padx=2)
+    ttk.Button(top, text="Rename", width=8, command=app.rename_device_dialog).pack(side="left", padx=2)
     ttk.Button(top, text="Theme", width=7, command=app.toggle_theme).pack(side="right", padx=(4, 0))
     ttk.Label(top, textvariable=app.telemetry_var, font=("DejaVu Sans Mono", 9)).pack(side="right", padx=8)
 

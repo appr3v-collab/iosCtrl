@@ -159,6 +159,17 @@ class TestIOSPhoneController(unittest.TestCase):
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             win.destroy()
 
+
+    def test_wifi_sync_and_rename_device(self):
+        with patch.object(self.app, "run_ios_tool") as mock_tool:
+            self.app.enable_wifi_sync()
+            mock_tool.assert_called_with("idevicepair", ["wifi", "on"])
+
+        with patch("iphone_remote.simpledialog.askstring", return_value="Abbas iPhone"), \
+             patch.object(self.app, "run_ios_tool") as mock_tool:
+            self.app.rename_device_dialog()
+            mock_tool.assert_called_with("idevicename", ["Abbas iPhone"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

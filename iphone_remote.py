@@ -6,7 +6,7 @@ import tempfile
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from PIL import Image, ImageTk
 from ios_core import IOSCore
 import ios_ui
@@ -872,6 +872,17 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     self.telemetry_var.set(parsed)
             self.run_ios_tool("ideviceinfo", ["-q", "com.apple.mobile.battery"], callback=on_bat, timeout=5)
         self.after_ids.append(self.root.after(20000, self.poll_telemetry))
+
+    def enable_wifi_sync(self):
+        self.update_status("Enabling Wi-Fi sync over USB...")
+        self.run_ios_tool("idevicepair", ["wifi", "on"])
+
+    def rename_device_dialog(self):
+        new_name = simpledialog.askstring("Rename iPhone", "Enter new iOS device name:", parent=self.root)
+        if new_name and new_name.strip():
+            clean = new_name.strip()
+            self.update_status(f"Renaming iPhone to '{clean}'...")
+            self.run_ios_tool("idevicename", [clean])
 
     def pair_device(self):
         self.update_status("Pairing device (tap 'Trust' on iPhone)...")
