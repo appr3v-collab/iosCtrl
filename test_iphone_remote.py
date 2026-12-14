@@ -650,3 +650,59 @@ class TestDeviceToolsHelperAndMixin(unittest.TestCase):
             app.capture_ios_screenshot("/tmp/test_shot.png")
             app.reboot_ios_device()
             self.assertEqual(app.statuses[-1][1], "ok")
+
+class TestNewUiBuilders(unittest.TestCase):
+    def test_manual_and_device_tools_ui_builders(self):
+        import importlib
+        import sys
+        import types
+        from unittest.mock import MagicMock
+
+        class DummyVar:
+            def __init__(self, value=None):
+                self.value = value
+
+            def get(self):
+                return self.value
+
+            def set(self, v):
+                self.value = v
+
+        class DummyWidget:
+            def __init__(self, *args, **kwargs):
+                self.kwargs = kwargs
+
+            def pack(self, *args, **kwargs):
+                return self
+
+            def configure(self, **kwargs):
+                self.kwargs.update(kwargs)
+
+        tk_mod = types.ModuleType("tkinter")
+        tk_mod.StringVar = lambda value=None, **kw: DummyVar(value)
+        tk_mod.LEFT = "left"
+
+        ttk_mod = types.ModuleType("tkinter.ttk")
+        ttk_mod.Frame = DummyWidget
+        ttk_mod.Label = DummyWidget
+        ttk_mod.Entry = DummyWidget
+        ttk_mod.Button = DummyWidget
+        tk_mod.ttk = ttk_mod
+
+        with unittest.mock.patch.dict(sys.modules, {"tkinter": tk_mod, "tkinter.ttk": ttk_mod}):
+            import ios_ui
+            importlib.reload(ios_ui)
+
+            app = types.SimpleNamespace(
+                open_user_manual=MagicMock(),
+                filter_user_manual=MagicMock(),
+                reload_user_manual=MagicMock(),
+                list_installed_apps=MagicMock(),
+                uninstall_ios_app=MagicMock(),
+                capture_ios_screenshot=MagicMock(),
+                reboot_ios_device=MagicMock(),
+            )
+            parent = DummyWidget()
+            self.assertIsNotNone(ios_ui.attach_manual_controls(app, parent))
+            self.assertIsNotNone(ios_ui.attach_manual_viewer_controls(app, parent))
+            self.assertIsNotNone(ios_ui.attach_device_tools_controls(app, parent))

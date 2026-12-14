@@ -53,7 +53,482 @@ class ToolTip:
             self.tip_win.destroy()
             self.tip_win = None
 
-class IOSPhoneController:
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = IOSPhoneController(root)
+    root.mainloop()
+
+class WifiSyncMixin:
+    def toggle_wifi_sync(self):
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        enabled = bool(self.wifi_sync_var.get()) if hasattr(self, "wifi_sync_var") else True
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        if hasattr(self, "wifi_sync_chk"):
+            self.wifi_sync_chk.configure(state=tk.DISABLED)
+        self.set_status(f"{'Enabling' if enabled else 'Disabling'} Wi-Fi sync...", "busy")
+        threading.Thread(target=self._wifi_sync_worker, args=(enabled, udid), daemon=True).start()
+
+    def _wifi_sync_worker(self, enabled, udid):
+        import subprocess
+        from ios_core import WifiSyncHelper
+        cmd = WifiSyncHelper.build_wifi_toggle_command(enabled=enabled, udid=udid)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            ok, msg = WifiSyncHelper.parse_wifi_toggle_output(proc.returncode, proc.stdout, proc.stderr)
+        except Exception as exc:
+            ok, msg = False, str(exc)
+        self._ui_call(lambda: self._on_wifi_sync_complete(enabled, ok, msg))
+
+    def _on_wifi_sync_complete(self, enabled, ok, msg):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "wifi_sync_chk"):
+            self.wifi_sync_chk.configure(state=tk.NORMAL)
+        if ok:
+            self.set_status(f"Wi-Fi sync {'enabled' if enabled else 'disabled'}: {msg}", "ok")
+        else:
+            if hasattr(self, "wifi_sync_var"):
+                self.wifi_sync_var.set(not enabled)
+            self.set_status(f"Wi-Fi sync failed: {msg}", "error")
+
+class DeviceNameInfoMixin:
+    def rename_ios_device(self):
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        new_name = self.device_name_var.get().strip() if hasattr(self, "device_name_var") else ""
+        if not new_name:
+            self.set_status("Enter a device name before renaming.", "error")
+            return
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        if hasattr(self, "rename_device_btn"):
+            self.rename_device_btn.configure(state=tk.DISABLED)
+        self.set_status(f"Renaming device to '{new_name}'...", "busy")
+        threading.Thread(target=self._rename_device_worker, args=(new_name, udid), daemon=True).start()
+
+    def _rename_device_worker(self, new_name, udid):
+        import subprocess
+        from ios_core import DeviceNameInfoHelper
+        cmd = DeviceNameInfoHelper.build_rename_command(new_name=new_name, udid=udid)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            ok = proc.returncode == 0
+            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            ok, err = False, str(exc)
+        self._ui_call(lambda: self._on_rename_complete(new_name, ok, err))
+
+    def _on_rename_complete(self, new_name, ok, err):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "rename_device_btn"):
+            self.rename_device_btn.configure(state=tk.NORMAL)
+        if ok:
+            self.set_status(f"Device renamed to '{new_name}'.", "ok")
+        else:
+            self.set_status(f"Rename failed: {err}", "error")
+
+    def refresh_device_status(self):
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        if hasattr(self, "refresh_info_btn"):
+            self.refresh_info_btn.configure(state=tk.DISABLED)
+        self.set_status("Reading activation and supervision status...", "busy")
+        threading.Thread(target=self._refresh_status_worker, args=(udid,), daemon=True).start()
+
+    def _refresh_status_worker(self, udid):
+        import subprocess
+        from ios_core import DeviceNameInfoHelper
+        cmd = DeviceNameInfoHelper.build_info_command(udid=udid)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            if proc.returncode == 0:
+                info = DeviceNameInfoHelper.parse_device_status(proc.stdout)
+                self._ui_call(lambda: self._on_status_ready(info))
+                return
+            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            err = str(exc)
+        self._ui_call(lambda: self._on_status_failed(err))
+
+    def _on_status_ready(self, info):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "refresh_info_btn"):
+            self.refresh_info_btn.configure(state=tk.NORMAL)
+        if hasattr(self, "device_name_var") and info.get("device_name"):
+            self.device_name_var.set(info["device_name"])
+        if hasattr(self, "device_status_var"):
+            self.device_status_var.set(
+                f"Activation: {info.get('activation_state', 'Unknown')} | Supervised: {info.get('is_supervised', 'false')}"
+            )
+        self.set_status("Device activation and supervision info updated.", "ok")
+
+    def _on_status_failed(self, err):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "refresh_info_btn"):
+            self.refresh_info_btn.configure(state=tk.NORMAL)
+        self.set_status(f"Status check failed: {err}", "error")
+
+class IfuseBrowserMixin:
+    def mount_and_open_ifuse(self):
+        import os
+        import subprocess
+        import threading
+        from ios_core import IfuseBrowserHelper
+        if getattr(self, "is_closing", False):
+            return
+        mountpoint = getattr(self, "ifuse_mount_var", None).get().strip() if hasattr(self, "ifuse_mount_var") else "/tmp/iosctrl_mnt"
+        bundle_id = getattr(self, "ifuse_bundle_var", None).get().strip() or None if hasattr(self, "ifuse_bundle_var") else None
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        os.makedirs(mountpoint, exist_ok=True)
+        self._active_ifuse_mount = mountpoint
+        self.set_status(f"Mounting {'app ' + bundle_id if bundle_id else 'Media'} at {mountpoint}...", "busy")
+        threading.Thread(target=self._ifuse_mount_worker, args=(mountpoint, udid, bundle_id), daemon=True).start()
+
+    def _ifuse_mount_worker(self, mountpoint, udid, bundle_id):
+        import subprocess
+        from ios_core import IfuseBrowserHelper
+        cmd = IfuseBrowserHelper.build_mount_command(mountpoint=mountpoint, udid=udid, bundle_id=bundle_id)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            if proc.returncode == 0:
+                subprocess.Popen(IfuseBrowserHelper.build_open_folder_command(mountpoint))
+                self._ui_call(lambda: self.set_status(f"Mounted {mountpoint}", "ok"))
+                return
+            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            err = str(exc)
+        self._ui_call(lambda: self.set_status(f"Mount failed: {err}", "error"))
+
+    def unmount_ifuse(self):
+        import subprocess
+        from ios_core import IfuseBrowserHelper
+        mountpoint = getattr(self, "_active_ifuse_mount", None) or (
+            self.ifuse_mount_var.get().strip() if hasattr(self, "ifuse_mount_var") else "/tmp/iosctrl_mnt"
+        )
+        cmd = IfuseBrowserHelper.build_unmount_command(mountpoint)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            if proc.returncode == 0:
+                self._active_ifuse_mount = None
+                self.set_status(f"Unmounted {mountpoint}", "ok")
+            else:
+                err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+                self.set_status(f"Unmount failed: {err}", "error")
+        except Exception as exc:
+            self.set_status(f"Unmount error: {exc}", "error")
+
+class IpaSideloadMixin:
+    def on_ipa_drop(self, event):
+        import threading
+        from ios_core import IpaSideloadHelper
+        if getattr(self, "is_closing", False):
+            return
+        raw = getattr(event, "data", "") or ""
+        first_path = raw.split()[0] if raw.split() else ""
+        if not IpaSideloadHelper.is_valid_ipa_path(first_path):
+            self.set_status("Drop a valid .ipa file to sideload.", "error")
+            return
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        self.set_status(f"Installing {first_path}...", "busy")
+        threading.Thread(target=self._ipa_install_worker, args=(first_path, udid), daemon=True).start()
+
+    def _ipa_install_worker(self, ipa_path, udid):
+        import subprocess
+        from ios_core import IpaSideloadHelper
+        cmd = IpaSideloadHelper.build_install_command(ipa_path=ipa_path, udid=udid)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if proc.returncode == 0:
+                self._ui_call(lambda: self.set_status(f"Installed {ipa_path}", "ok"))
+                return
+            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            err = str(exc)
+        self._ui_call(lambda: self.set_status(f"IPA install failed: {err}", "error"))
+
+class BackupManagerMixin:
+    def start_ios_backup(self):
+        import os
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        backup_dir = self.backup_dir_var.get().strip() if hasattr(self, "backup_dir_var") else "/tmp/iosctrl_backups"
+        full_backup = bool(self.full_backup_var.get()) if hasattr(self, "full_backup_var") else False
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        os.makedirs(backup_dir, exist_ok=True)
+        if hasattr(self, "start_backup_btn"):
+            self.start_backup_btn.configure(state=tk.DISABLED)
+        self.set_status(f"Starting {'full ' if full_backup else ''}backup to {backup_dir}...", "busy")
+        threading.Thread(target=self._backup_worker, args=(backup_dir, udid, full_backup), daemon=True).start()
+
+    def _backup_worker(self, backup_dir, udid, full_backup):
+        import subprocess
+        from ios_core import BackupManagerHelper
+        cmd = BackupManagerHelper.build_backup_command(backup_dir=backup_dir, udid=udid, full_backup=full_backup)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            ok = proc.returncode == 0
+            msg = (proc.stdout or proc.stderr or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            ok, msg = False, str(exc)
+        self._ui_call(lambda: self._on_backup_complete(ok, msg))
+
+    def _on_backup_complete(self, ok, msg):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "start_backup_btn"):
+            self.start_backup_btn.configure(state=tk.NORMAL)
+        if ok:
+            self.set_status(f"Backup completed: {msg}", "ok")
+        else:
+            self.set_status(f"Backup failed: {msg}", "error")
+
+class SyslogDiagnosticsMixin:
+    def start_syslog_stream(self):
+        import subprocess
+        import threading
+        from ios_core import SyslogDiagnosticsHelper
+        if getattr(self, "is_closing", False):
+            return
+        if getattr(self, "_syslog_proc", None) is not None:
+            return
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        flt = self.syslog_filter_var.get().strip() if hasattr(self, "syslog_filter_var") else ""
+        cmd = SyslogDiagnosticsHelper.build_syslog_command(udid=udid, process_filter=flt or None)
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+        except Exception as exc:
+            self.set_status(f"Syslog start failed: {exc}", "error")
+            return
+        self._syslog_proc = proc
+        self._syslog_stop = False
+        self.set_status("Streaming iOS syslog...", "busy")
+        threading.Thread(target=self._syslog_reader_worker, args=(proc, flt), daemon=True).start()
+
+    def _syslog_reader_worker(self, proc, keyword):
+        from ios_core import SyslogDiagnosticsHelper
+        try:
+            if proc.stdout is not None:
+                for raw_line in proc.stdout:
+                    if getattr(self, "_syslog_stop", False) or getattr(self, "is_closing", False):
+                        break
+                    line = raw_line.rstrip("\r\n")
+                    if SyslogDiagnosticsHelper.matches_filter(line, keyword):
+                        self._ui_call(lambda l=line: self._on_syslog_line(l))
+        finally:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            self._syslog_proc = None
+            self._ui_call(lambda: self.set_status("Syslog stream stopped.", "ok"))
+
+    def _on_syslog_line(self, line):
+        if hasattr(self, "append_log"):
+            self.append_log(line)
+
+    def stop_syslog_stream(self):
+        self._syslog_stop = True
+        proc = getattr(self, "_syslog_proc", None)
+        if proc is not None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+
+class BackupRestoreMixin:
+    def start_ios_restore(self):
+        import os
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        restore_dir = self.restore_dir_var.get().strip() if hasattr(self, "restore_dir_var") else "/tmp/iosctrl_backups"
+        reboot = bool(self.restore_reboot_var.get()) if hasattr(self, "restore_reboot_var") else True
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        if not os.path.isdir(restore_dir):
+            self.set_status(f"Restore directory not found: {restore_dir}", "error")
+            return
+        if hasattr(self, "start_restore_btn"):
+            self.start_restore_btn.configure(state=tk.DISABLED)
+        self.set_status(f"Starting backup restore from {restore_dir}...", "busy")
+        threading.Thread(target=self._restore_worker, args=(restore_dir, udid, reboot), daemon=True).start()
+
+    def _restore_worker(self, restore_dir, udid, reboot):
+        import subprocess
+        from ios_core import BackupRestoreHelper
+        cmd = BackupRestoreHelper.build_restore_command(backup_dir=restore_dir, udid=udid, reboot=reboot)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            ok = proc.returncode == 0
+            msg = (proc.stdout or proc.stderr or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            ok, msg = False, str(exc)
+        self._ui_call(lambda: self._on_restore_complete(ok, msg))
+
+    def _on_restore_complete(self, ok, msg):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "start_restore_btn"):
+            self.start_restore_btn.configure(state=tk.NORMAL)
+        if ok:
+            self.set_status(f"Restore completed: {msg}", "ok")
+        else:
+            self.set_status(f"Restore failed: {msg}", "error")
+
+
+class UserManualMixin:
+    def open_user_manual(self):
+        import tkinter as tk
+        from tkinter import scrolledtext
+        from ios_core import UserManualHelper
+        if getattr(self, "is_closing", False):
+            return
+        content = UserManualHelper.load_manual_text()
+        win = tk.Toplevel(getattr(self, "root", None))
+        win.title("iosCtrl User Manual")
+        win.geometry("760x520")
+        txt = scrolledtext.ScrolledText(win, wrap=tk.WORD)
+        txt.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+        txt.insert(tk.END, content)
+        txt.configure(state=tk.DISABLED)
+        if hasattr(self, "set_status"):
+            self.set_status("Opened User Manual viewer.", "ok")
+        return win
+
+class ManualViewerSearchMixin:
+    def _set_manual_viewer_text(self, content: str):
+        import tkinter as tk
+        txt = getattr(self, "_manual_text_widget", None)
+        if txt is not None:
+            txt.configure(state=tk.NORMAL)
+            txt.delete("1.0", tk.END)
+            txt.insert(tk.END, content)
+            txt.configure(state=tk.DISABLED)
+
+    def filter_user_manual(self):
+        from ios_core import ManualViewerHelper, UserManualHelper
+        if getattr(self, "is_closing", False):
+            return
+        query = self.manual_search_var.get() if hasattr(self, "manual_search_var") else ""
+        raw_text = getattr(self, "_manual_raw_text", None)
+        if raw_text is None:
+            raw_text = UserManualHelper.load_manual_text()
+            self._manual_raw_text = raw_text
+        filtered = ManualViewerHelper.filter_manual_text(raw_text, query)
+        self._set_manual_viewer_text(filtered)
+        if hasattr(self, "set_status"):
+            self.set_status("Filtered User Manual text.", "ok")
+        return filtered
+
+    def reload_user_manual(self):
+        from ios_core import UserManualHelper
+        if getattr(self, "is_closing", False):
+            return
+        fresh = UserManualHelper.load_manual_text()
+        self._manual_raw_text = fresh
+        self._set_manual_viewer_text(fresh)
+        if hasattr(self, "set_status"):
+            self.set_status("Reloaded User Manual from disk.", "ok")
+        return fresh
+
+class DeviceToolsMixin:
+    def _run_device_tool_worker(self, cmd: list[str], success_msg: str):
+        import subprocess
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            if getattr(self, "is_closing", False):
+                return
+            if res.returncode == 0:
+                if res.stdout and hasattr(self, "append_log"):
+                    self._ui_call(lambda: self.append_log(res.stdout.strip()))
+                if hasattr(self, "set_status"):
+                    self._ui_call(lambda: self.set_status(success_msg, "ok"))
+            else:
+                err = (res.stderr or res.stdout or f"Exit code {res.returncode}").strip()
+                if hasattr(self, "set_status"):
+                    self._ui_call(lambda: self.set_status(f"Command failed: {err}", "error"))
+        except Exception as exc:
+            if not getattr(self, "is_closing", False) and hasattr(self, "set_status"):
+                self._ui_call(lambda: self.set_status(f"Device tool error: {exc}", "error"))
+
+    def list_installed_apps(self):
+        import threading
+        from ios_core import DeviceToolsHelper
+        if getattr(self, "is_closing", False):
+            return
+        udid = getattr(self, "selected_udid", None)
+        cmd = DeviceToolsHelper.build_app_list_cmd(udid=udid)
+        threading.Thread(
+            target=self._run_device_tool_worker,
+            args=(cmd, "Listed installed iOS apps."),
+            daemon=True,
+        ).start()
+
+    def uninstall_ios_app(self):
+        import threading
+        from ios_core import DeviceToolsHelper
+        if getattr(self, "is_closing", False):
+            return
+        bundle_id = self.bundle_id_var.get().strip() if hasattr(self, "bundle_id_var") else ""
+        udid = getattr(self, "selected_udid", None)
+        cmd = DeviceToolsHelper.build_app_uninstall_cmd(bundle_id=bundle_id, udid=udid)
+        threading.Thread(
+            target=self._run_device_tool_worker,
+            args=(cmd, f"Uninstalled {bundle_id}."),
+            daemon=True,
+        ).start()
+
+    def capture_ios_screenshot(self, output_path: str = "/tmp/ios_screenshot.png"):
+        import threading
+        from ios_core import DeviceToolsHelper
+        if getattr(self, "is_closing", False):
+            return
+        udid = getattr(self, "selected_udid", None)
+        cmd = DeviceToolsHelper.build_screenshot_cmd(output_path=output_path, udid=udid)
+        threading.Thread(
+            target=self._run_device_tool_worker,
+            args=(cmd, f"Saved screenshot to {output_path}."),
+            daemon=True,
+        ).start()
+
+    def reboot_ios_device(self):
+        import threading
+        from ios_core import DeviceToolsHelper
+        if getattr(self, "is_closing", False):
+            return
+        udid = getattr(self, "selected_udid", None)
+        cmd = DeviceToolsHelper.build_reboot_cmd(udid=udid)
+        threading.Thread(
+            target=self._run_device_tool_worker,
+            args=(cmd, "Sent reboot command to device."),
+            daemon=True,
+        ).start()
+
+class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMixin):
     def __init__(self, root):
         self.root = root
         self.root.title("iOS iPhone Controller")
@@ -492,477 +967,3 @@ class IOSPhoneController:
         if out_dir:
             self.update_status(f"Starting iOS backup to {os.path.basename(out_dir)}...")
             self.run_ios_tool("idevicebackup2", ["backup", "--full", out_dir], timeout=300)
-
-if __name__ == "__main__":
-    root = tk.Tk()
-    app = IOSPhoneController(root)
-    root.mainloop()
-
-class WifiSyncMixin:
-    def toggle_wifi_sync(self):
-        import threading
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        enabled = bool(self.wifi_sync_var.get()) if hasattr(self, "wifi_sync_var") else True
-        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
-        if hasattr(self, "wifi_sync_chk"):
-            self.wifi_sync_chk.configure(state=tk.DISABLED)
-        self.set_status(f"{'Enabling' if enabled else 'Disabling'} Wi-Fi sync...", "busy")
-        threading.Thread(target=self._wifi_sync_worker, args=(enabled, udid), daemon=True).start()
-
-    def _wifi_sync_worker(self, enabled, udid):
-        import subprocess
-        from ios_core import WifiSyncHelper
-        cmd = WifiSyncHelper.build_wifi_toggle_command(enabled=enabled, udid=udid)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            ok, msg = WifiSyncHelper.parse_wifi_toggle_output(proc.returncode, proc.stdout, proc.stderr)
-        except Exception as exc:
-            ok, msg = False, str(exc)
-        self._ui_call(lambda: self._on_wifi_sync_complete(enabled, ok, msg))
-
-    def _on_wifi_sync_complete(self, enabled, ok, msg):
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        if hasattr(self, "wifi_sync_chk"):
-            self.wifi_sync_chk.configure(state=tk.NORMAL)
-        if ok:
-            self.set_status(f"Wi-Fi sync {'enabled' if enabled else 'disabled'}: {msg}", "ok")
-        else:
-            if hasattr(self, "wifi_sync_var"):
-                self.wifi_sync_var.set(not enabled)
-            self.set_status(f"Wi-Fi sync failed: {msg}", "error")
-
-class DeviceNameInfoMixin:
-    def rename_ios_device(self):
-        import threading
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        new_name = self.device_name_var.get().strip() if hasattr(self, "device_name_var") else ""
-        if not new_name:
-            self.set_status("Enter a device name before renaming.", "error")
-            return
-        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
-        if hasattr(self, "rename_device_btn"):
-            self.rename_device_btn.configure(state=tk.DISABLED)
-        self.set_status(f"Renaming device to '{new_name}'...", "busy")
-        threading.Thread(target=self._rename_device_worker, args=(new_name, udid), daemon=True).start()
-
-    def _rename_device_worker(self, new_name, udid):
-        import subprocess
-        from ios_core import DeviceNameInfoHelper
-        cmd = DeviceNameInfoHelper.build_rename_command(new_name=new_name, udid=udid)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            ok = proc.returncode == 0
-            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
-        except Exception as exc:
-            ok, err = False, str(exc)
-        self._ui_call(lambda: self._on_rename_complete(new_name, ok, err))
-
-    def _on_rename_complete(self, new_name, ok, err):
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        if hasattr(self, "rename_device_btn"):
-            self.rename_device_btn.configure(state=tk.NORMAL)
-        if ok:
-            self.set_status(f"Device renamed to '{new_name}'.", "ok")
-        else:
-            self.set_status(f"Rename failed: {err}", "error")
-
-    def refresh_device_status(self):
-        import threading
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
-        if hasattr(self, "refresh_info_btn"):
-            self.refresh_info_btn.configure(state=tk.DISABLED)
-        self.set_status("Reading activation and supervision status...", "busy")
-        threading.Thread(target=self._refresh_status_worker, args=(udid,), daemon=True).start()
-
-    def _refresh_status_worker(self, udid):
-        import subprocess
-        from ios_core import DeviceNameInfoHelper
-        cmd = DeviceNameInfoHelper.build_info_command(udid=udid)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            if proc.returncode == 0:
-                info = DeviceNameInfoHelper.parse_device_status(proc.stdout)
-                self._ui_call(lambda: self._on_status_ready(info))
-                return
-            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
-        except Exception as exc:
-            err = str(exc)
-        self._ui_call(lambda: self._on_status_failed(err))
-
-    def _on_status_ready(self, info):
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        if hasattr(self, "refresh_info_btn"):
-            self.refresh_info_btn.configure(state=tk.NORMAL)
-        if hasattr(self, "device_name_var") and info.get("device_name"):
-            self.device_name_var.set(info["device_name"])
-        if hasattr(self, "device_status_var"):
-            self.device_status_var.set(
-                f"Activation: {info.get('activation_state', 'Unknown')} | Supervised: {info.get('is_supervised', 'false')}"
-            )
-        self.set_status("Device activation and supervision info updated.", "ok")
-
-    def _on_status_failed(self, err):
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        if hasattr(self, "refresh_info_btn"):
-            self.refresh_info_btn.configure(state=tk.NORMAL)
-        self.set_status(f"Status check failed: {err}", "error")
-
-class IfuseBrowserMixin:
-    def mount_and_open_ifuse(self):
-        import os
-        import subprocess
-        import threading
-        from ios_core import IfuseBrowserHelper
-        if getattr(self, "is_closing", False):
-            return
-        mountpoint = getattr(self, "ifuse_mount_var", None).get().strip() if hasattr(self, "ifuse_mount_var") else "/tmp/iosctrl_mnt"
-        bundle_id = getattr(self, "ifuse_bundle_var", None).get().strip() or None if hasattr(self, "ifuse_bundle_var") else None
-        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
-        os.makedirs(mountpoint, exist_ok=True)
-        self._active_ifuse_mount = mountpoint
-        self.set_status(f"Mounting {'app ' + bundle_id if bundle_id else 'Media'} at {mountpoint}...", "busy")
-        threading.Thread(target=self._ifuse_mount_worker, args=(mountpoint, udid, bundle_id), daemon=True).start()
-
-    def _ifuse_mount_worker(self, mountpoint, udid, bundle_id):
-        import subprocess
-        from ios_core import IfuseBrowserHelper
-        cmd = IfuseBrowserHelper.build_mount_command(mountpoint=mountpoint, udid=udid, bundle_id=bundle_id)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            if proc.returncode == 0:
-                subprocess.Popen(IfuseBrowserHelper.build_open_folder_command(mountpoint))
-                self._ui_call(lambda: self.set_status(f"Mounted {mountpoint}", "ok"))
-                return
-            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
-        except Exception as exc:
-            err = str(exc)
-        self._ui_call(lambda: self.set_status(f"Mount failed: {err}", "error"))
-
-    def unmount_ifuse(self):
-        import subprocess
-        from ios_core import IfuseBrowserHelper
-        mountpoint = getattr(self, "_active_ifuse_mount", None) or (
-            self.ifuse_mount_var.get().strip() if hasattr(self, "ifuse_mount_var") else "/tmp/iosctrl_mnt"
-        )
-        cmd = IfuseBrowserHelper.build_unmount_command(mountpoint)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            if proc.returncode == 0:
-                self._active_ifuse_mount = None
-                self.set_status(f"Unmounted {mountpoint}", "ok")
-            else:
-                err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
-                self.set_status(f"Unmount failed: {err}", "error")
-        except Exception as exc:
-            self.set_status(f"Unmount error: {exc}", "error")
-
-class IpaSideloadMixin:
-    def on_ipa_drop(self, event):
-        import threading
-        from ios_core import IpaSideloadHelper
-        if getattr(self, "is_closing", False):
-            return
-        raw = getattr(event, "data", "") or ""
-        first_path = raw.split()[0] if raw.split() else ""
-        if not IpaSideloadHelper.is_valid_ipa_path(first_path):
-            self.set_status("Drop a valid .ipa file to sideload.", "error")
-            return
-        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
-        self.set_status(f"Installing {first_path}...", "busy")
-        threading.Thread(target=self._ipa_install_worker, args=(first_path, udid), daemon=True).start()
-
-    def _ipa_install_worker(self, ipa_path, udid):
-        import subprocess
-        from ios_core import IpaSideloadHelper
-        cmd = IpaSideloadHelper.build_install_command(ipa_path=ipa_path, udid=udid)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-            if proc.returncode == 0:
-                self._ui_call(lambda: self.set_status(f"Installed {ipa_path}", "ok"))
-                return
-            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
-        except Exception as exc:
-            err = str(exc)
-        self._ui_call(lambda: self.set_status(f"IPA install failed: {err}", "error"))
-
-class BackupManagerMixin:
-    def start_ios_backup(self):
-        import os
-        import threading
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        backup_dir = self.backup_dir_var.get().strip() if hasattr(self, "backup_dir_var") else "/tmp/iosctrl_backups"
-        full_backup = bool(self.full_backup_var.get()) if hasattr(self, "full_backup_var") else False
-        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
-        os.makedirs(backup_dir, exist_ok=True)
-        if hasattr(self, "start_backup_btn"):
-            self.start_backup_btn.configure(state=tk.DISABLED)
-        self.set_status(f"Starting {'full ' if full_backup else ''}backup to {backup_dir}...", "busy")
-        threading.Thread(target=self._backup_worker, args=(backup_dir, udid, full_backup), daemon=True).start()
-
-    def _backup_worker(self, backup_dir, udid, full_backup):
-        import subprocess
-        from ios_core import BackupManagerHelper
-        cmd = BackupManagerHelper.build_backup_command(backup_dir=backup_dir, udid=udid, full_backup=full_backup)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-            ok = proc.returncode == 0
-            msg = (proc.stdout or proc.stderr or f"Exit code {proc.returncode}").strip()
-        except Exception as exc:
-            ok, msg = False, str(exc)
-        self._ui_call(lambda: self._on_backup_complete(ok, msg))
-
-    def _on_backup_complete(self, ok, msg):
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        if hasattr(self, "start_backup_btn"):
-            self.start_backup_btn.configure(state=tk.NORMAL)
-        if ok:
-            self.set_status(f"Backup completed: {msg}", "ok")
-        else:
-            self.set_status(f"Backup failed: {msg}", "error")
-
-class SyslogDiagnosticsMixin:
-    def start_syslog_stream(self):
-        import subprocess
-        import threading
-        from ios_core import SyslogDiagnosticsHelper
-        if getattr(self, "is_closing", False):
-            return
-        if getattr(self, "_syslog_proc", None) is not None:
-            return
-        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
-        flt = self.syslog_filter_var.get().strip() if hasattr(self, "syslog_filter_var") else ""
-        cmd = SyslogDiagnosticsHelper.build_syslog_command(udid=udid, process_filter=flt or None)
-        try:
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-            )
-        except Exception as exc:
-            self.set_status(f"Syslog start failed: {exc}", "error")
-            return
-        self._syslog_proc = proc
-        self._syslog_stop = False
-        self.set_status("Streaming iOS syslog...", "busy")
-        threading.Thread(target=self._syslog_reader_worker, args=(proc, flt), daemon=True).start()
-
-    def _syslog_reader_worker(self, proc, keyword):
-        from ios_core import SyslogDiagnosticsHelper
-        try:
-            if proc.stdout is not None:
-                for raw_line in proc.stdout:
-                    if getattr(self, "_syslog_stop", False) or getattr(self, "is_closing", False):
-                        break
-                    line = raw_line.rstrip("\r\n")
-                    if SyslogDiagnosticsHelper.matches_filter(line, keyword):
-                        self._ui_call(lambda l=line: self._on_syslog_line(l))
-        finally:
-            try:
-                proc.terminate()
-            except Exception:
-                pass
-            self._syslog_proc = None
-            self._ui_call(lambda: self.set_status("Syslog stream stopped.", "ok"))
-
-    def _on_syslog_line(self, line):
-        if hasattr(self, "append_log"):
-            self.append_log(line)
-
-    def stop_syslog_stream(self):
-        self._syslog_stop = True
-        proc = getattr(self, "_syslog_proc", None)
-        if proc is not None:
-            try:
-                proc.terminate()
-            except Exception:
-                pass
-
-class BackupRestoreMixin:
-    def start_ios_restore(self):
-        import os
-        import threading
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        restore_dir = self.restore_dir_var.get().strip() if hasattr(self, "restore_dir_var") else "/tmp/iosctrl_backups"
-        reboot = bool(self.restore_reboot_var.get()) if hasattr(self, "restore_reboot_var") else True
-        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
-        if not os.path.isdir(restore_dir):
-            self.set_status(f"Restore directory not found: {restore_dir}", "error")
-            return
-        if hasattr(self, "start_restore_btn"):
-            self.start_restore_btn.configure(state=tk.DISABLED)
-        self.set_status(f"Starting backup restore from {restore_dir}...", "busy")
-        threading.Thread(target=self._restore_worker, args=(restore_dir, udid, reboot), daemon=True).start()
-
-    def _restore_worker(self, restore_dir, udid, reboot):
-        import subprocess
-        from ios_core import BackupRestoreHelper
-        cmd = BackupRestoreHelper.build_restore_command(backup_dir=restore_dir, udid=udid, reboot=reboot)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
-            ok = proc.returncode == 0
-            msg = (proc.stdout or proc.stderr or f"Exit code {proc.returncode}").strip()
-        except Exception as exc:
-            ok, msg = False, str(exc)
-        self._ui_call(lambda: self._on_restore_complete(ok, msg))
-
-    def _on_restore_complete(self, ok, msg):
-        import tkinter as tk
-        if getattr(self, "is_closing", False):
-            return
-        if hasattr(self, "start_restore_btn"):
-            self.start_restore_btn.configure(state=tk.NORMAL)
-        if ok:
-            self.set_status(f"Restore completed: {msg}", "ok")
-        else:
-            self.set_status(f"Restore failed: {msg}", "error")
-
-class UserManualMixin:
-    def open_user_manual(self):
-        import tkinter as tk
-        from tkinter import scrolledtext
-        from ios_core import UserManualHelper
-        if getattr(self, "is_closing", False):
-            return
-        content = UserManualHelper.load_manual_text()
-        win = tk.Toplevel(getattr(self, "root", None))
-        win.title("iosCtrl User Manual")
-        win.geometry("760x520")
-        txt = scrolledtext.ScrolledText(win, wrap=tk.WORD)
-        txt.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
-        txt.insert(tk.END, content)
-        txt.configure(state=tk.DISABLED)
-        if hasattr(self, "set_status"):
-            self.set_status("Opened User Manual viewer.", "ok")
-        return win
-
-class ManualViewerSearchMixin:
-    def _set_manual_viewer_text(self, content: str):
-        import tkinter as tk
-        txt = getattr(self, "_manual_text_widget", None)
-        if txt is not None:
-            txt.configure(state=tk.NORMAL)
-            txt.delete("1.0", tk.END)
-            txt.insert(tk.END, content)
-            txt.configure(state=tk.DISABLED)
-
-    def filter_user_manual(self):
-        from ios_core import ManualViewerHelper, UserManualHelper
-        if getattr(self, "is_closing", False):
-            return
-        query = self.manual_search_var.get() if hasattr(self, "manual_search_var") else ""
-        raw_text = getattr(self, "_manual_raw_text", None)
-        if raw_text is None:
-            raw_text = UserManualHelper.load_manual_text()
-            self._manual_raw_text = raw_text
-        filtered = ManualViewerHelper.filter_manual_text(raw_text, query)
-        self._set_manual_viewer_text(filtered)
-        if hasattr(self, "set_status"):
-            self.set_status("Filtered User Manual text.", "ok")
-        return filtered
-
-    def reload_user_manual(self):
-        from ios_core import UserManualHelper
-        if getattr(self, "is_closing", False):
-            return
-        fresh = UserManualHelper.load_manual_text()
-        self._manual_raw_text = fresh
-        self._set_manual_viewer_text(fresh)
-        if hasattr(self, "set_status"):
-            self.set_status("Reloaded User Manual from disk.", "ok")
-        return fresh
-
-class DeviceToolsMixin:
-    def _run_device_tool_worker(self, cmd: list[str], success_msg: str):
-        import subprocess
-        try:
-            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-            if getattr(self, "is_closing", False):
-                return
-            if res.returncode == 0:
-                if res.stdout and hasattr(self, "append_log"):
-                    self._ui_call(lambda: self.append_log(res.stdout.strip()))
-                if hasattr(self, "set_status"):
-                    self._ui_call(lambda: self.set_status(success_msg, "ok"))
-            else:
-                err = (res.stderr or res.stdout or f"Exit code {res.returncode}").strip()
-                if hasattr(self, "set_status"):
-                    self._ui_call(lambda: self.set_status(f"Command failed: {err}", "error"))
-        except Exception as exc:
-            if not getattr(self, "is_closing", False) and hasattr(self, "set_status"):
-                self._ui_call(lambda: self.set_status(f"Device tool error: {exc}", "error"))
-
-    def list_installed_apps(self):
-        import threading
-        from ios_core import DeviceToolsHelper
-        if getattr(self, "is_closing", False):
-            return
-        udid = getattr(self, "selected_udid", None)
-        cmd = DeviceToolsHelper.build_app_list_cmd(udid=udid)
-        threading.Thread(
-            target=self._run_device_tool_worker,
-            args=(cmd, "Listed installed iOS apps."),
-            daemon=True,
-        ).start()
-
-    def uninstall_ios_app(self):
-        import threading
-        from ios_core import DeviceToolsHelper
-        if getattr(self, "is_closing", False):
-            return
-        bundle_id = self.bundle_id_var.get().strip() if hasattr(self, "bundle_id_var") else ""
-        udid = getattr(self, "selected_udid", None)
-        cmd = DeviceToolsHelper.build_app_uninstall_cmd(bundle_id=bundle_id, udid=udid)
-        threading.Thread(
-            target=self._run_device_tool_worker,
-            args=(cmd, f"Uninstalled {bundle_id}."),
-            daemon=True,
-        ).start()
-
-    def capture_ios_screenshot(self, output_path: str = "/tmp/ios_screenshot.png"):
-        import threading
-        from ios_core import DeviceToolsHelper
-        if getattr(self, "is_closing", False):
-            return
-        udid = getattr(self, "selected_udid", None)
-        cmd = DeviceToolsHelper.build_screenshot_cmd(output_path=output_path, udid=udid)
-        threading.Thread(
-            target=self._run_device_tool_worker,
-            args=(cmd, f"Saved screenshot to {output_path}."),
-            daemon=True,
-        ).start()
-
-    def reboot_ios_device(self):
-        import threading
-        from ios_core import DeviceToolsHelper
-        if getattr(self, "is_closing", False):
-            return
-        udid = getattr(self, "selected_udid", None)
-        cmd = DeviceToolsHelper.build_reboot_cmd(udid=udid)
-        threading.Thread(
-            target=self._run_device_tool_worker,
-            args=(cmd, "Sent reboot command to device."),
-            daemon=True,
-        ).start()

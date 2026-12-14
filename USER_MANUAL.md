@@ -74,3 +74,6 @@
 - **Uninstall App**: Removes the specified bundle ID via `ideviceinstaller -U <bundle_id>`.
 - **Screenshot**: Captures a PNG screenshot directly from the connected iOS device via `idevicescreenshot`.
 - **Reboot Device**: Restarts the connected iOS device via `idevicediagnostics restart`.
+
+### Controller Mixin Wiring & UI Builder Tests
+- `UserManualMixin`, `ManualViewerSearchMixin`, and `DeviceToolsMixin` are wired into the main controller class, with headless tests covering `attach_manual_controls`, `attach_manual_viewer_controls`, and `attach_device_tools_controls`.
