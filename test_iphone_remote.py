@@ -67,9 +67,13 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.simulate_location_dialog()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             btns_frame = win.winfo_children()[1]
-            set_btn, clear_btn = btns_frame.winfo_children()
+            set_btn, gpx_btn, clear_btn = btns_frame.winfo_children()
             set_btn.invoke()
             self.assertIn("simulate-location", mock_run.call_args[0][0])
+            with patch("iphone_remote.filedialog.askopenfilename", return_value="/tmp/route.gpx"), \
+                 patch("iphone_remote.subprocess.Popen") as mock_popen:
+                gpx_btn.invoke()
+                self.assertIn("play", mock_popen.call_args[0][0])
             clear_btn.invoke()
             self.assertIn("clear", mock_run.call_args[0][0])
             win.destroy()

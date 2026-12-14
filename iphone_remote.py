@@ -557,6 +557,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.pcap_proc = None
         self.webinspector_proc = None
         self.rec_proc = None
+        self.gpx_proc = None
         self.rec_file = None
         self.pcap_file = None
         self.iproxy_procs = []
@@ -884,7 +885,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.save_config()
         except Exception:
             pass
-        for pr in [self.syslog_proc, self.pcap_proc, self.webinspector_proc, self.rec_proc] + list(self.iproxy_procs):
+        for pr in [self.syslog_proc, self.pcap_proc, self.webinspector_proc, self.rec_proc, self.gpx_proc] + list(self.iproxy_procs):
             if pr:
                 try:
                     pr.terminate()
@@ -1383,7 +1384,32 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 cmd.extend(["--udid", udid])
             threading.Thread(target=lambda: (subprocess.run(cmd, capture_output=True), self.update_status(f"GPS set: {lat_v.get()}, {lon_v.get()}")), daemon=True).start()
 
+        def play_gpx():
+            gpx_path = filedialog.askopenfilename(title="Select GPX Route File", filetypes=[("GPX Track", "*.gpx"), ("All Files", "*.*")])
+            if not gpx_path:
+                return
+            if self.gpx_proc:
+                try:
+                    self.gpx_proc.terminate()
+                except Exception:
+                    pass
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            udid = self.selected_udid.get()
+            cmd = [pym, "developer", "dvt", "simulate-location", "play", gpx_path]
+            if udid and udid != "No iOS devices found":
+                cmd.extend(["--udid", udid])
+            self.gpx_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.update_status(f"Playing GPX route: {os.path.basename(gpx_path)}")
+
         def clear_loc():
+            if self.gpx_proc:
+                try:
+                    self.gpx_proc.terminate()
+                except Exception:
+                    pass
+                self.gpx_proc = None
             udid = self.selected_udid.get()
             cmd = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3") if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"), "developer", "dvt", "simulate-location", "clear"]
             if udid and udid != "No iOS devices found":
@@ -1392,8 +1418,9 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
         btns = ttk.Frame(win)
         btns.pack(pady=8)
-        ttk.Button(btns, text="Set Location", command=set_loc).pack(side="left", padx=6)
-        ttk.Button(btns, text="Reset Real GPS", command=clear_loc).pack(side="left", padx=6)
+        ttk.Button(btns, text="Set Location", command=set_loc).pack(side="left", padx=4)
+        ttk.Button(btns, text="Play GPX", command=play_gpx).pack(side="left", padx=4)
+        ttk.Button(btns, text="Reset Real GPS", command=clear_loc).pack(side="left", padx=4)
 
     def backup_device_dialog(self):
         out_dir = filedialog.askdirectory(title="Select Backup Destination Folder")
