@@ -118,3 +118,26 @@ class TestWifiSyncHelper(unittest.TestCase):
         err_ok, err_msg = WifiSyncHelper.parse_wifi_toggle_output(1, "", "Device not paired")
         self.assertFalse(err_ok)
         self.assertEqual(err_msg, "Device not paired")
+
+class TestDeviceNameInfoHelper(unittest.TestCase):
+    @patch("ios_core.shutil.which", return_value="/usr/bin/idevicename")
+    def test_build_rename_command(self, _mock_which):
+        cmd = DeviceNameInfoHelper.build_rename_command("Lab-iPhone-16", udid="00008110-001234567890001E")
+        self.assertEqual(cmd, ["/usr/bin/idevicename", "-u", "00008110-001234567890001E", "Lab-iPhone-16"])
+
+    @patch("ios_core.shutil.which", return_value="/usr/bin/ideviceinfo")
+    def test_build_info_command(self, _mock_which):
+        cmd = DeviceNameInfoHelper.build_info_command(udid="00008110-001234567890001E")
+        self.assertEqual(cmd, ["/usr/bin/ideviceinfo", "-u", "00008110-001234567890001E"])
+
+    def test_parse_device_status(self):
+        raw = "DeviceName: Abbas iPhone\nActivationState: Activated\nIsSupervised: true\n"
+        parsed = DeviceNameInfoHelper.parse_device_status(raw)
+        self.assertEqual(
+            parsed,
+            {
+                "device_name": "Abbas iPhone",
+                "activation_state": "Activated",
+                "is_supervised": "true",
+            },
+        )

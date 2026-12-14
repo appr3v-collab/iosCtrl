@@ -534,3 +534,90 @@ class WifiSyncMixin:
             if hasattr(self, "wifi_sync_var"):
                 self.wifi_sync_var.set(not enabled)
             self.set_status(f"Wi-Fi sync failed: {msg}", "error")
+
+class DeviceNameInfoMixin:
+    def rename_ios_device(self):
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        new_name = self.device_name_var.get().strip() if hasattr(self, "device_name_var") else ""
+        if not new_name:
+            self.set_status("Enter a device name before renaming.", "error")
+            return
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        if hasattr(self, "rename_device_btn"):
+            self.rename_device_btn.configure(state=tk.DISABLED)
+        self.set_status(f"Renaming device to '{new_name}'...", "busy")
+        threading.Thread(target=self._rename_device_worker, args=(new_name, udid), daemon=True).start()
+
+    def _rename_device_worker(self, new_name, udid):
+        import subprocess
+        from ios_core import DeviceNameInfoHelper
+        cmd = DeviceNameInfoHelper.build_rename_command(new_name=new_name, udid=udid)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            ok = proc.returncode == 0
+            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            ok, err = False, str(exc)
+        self._ui_call(lambda: self._on_rename_complete(new_name, ok, err))
+
+    def _on_rename_complete(self, new_name, ok, err):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "rename_device_btn"):
+            self.rename_device_btn.configure(state=tk.NORMAL)
+        if ok:
+            self.set_status(f"Device renamed to '{new_name}'.", "ok")
+        else:
+            self.set_status(f"Rename failed: {err}", "error")
+
+    def refresh_device_status(self):
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        if hasattr(self, "refresh_info_btn"):
+            self.refresh_info_btn.configure(state=tk.DISABLED)
+        self.set_status("Reading activation and supervision status...", "busy")
+        threading.Thread(target=self._refresh_status_worker, args=(udid,), daemon=True).start()
+
+    def _refresh_status_worker(self, udid):
+        import subprocess
+        from ios_core import DeviceNameInfoHelper
+        cmd = DeviceNameInfoHelper.build_info_command(udid=udid)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            if proc.returncode == 0:
+                info = DeviceNameInfoHelper.parse_device_status(proc.stdout)
+                self._ui_call(lambda: self._on_status_ready(info))
+                return
+            err = (proc.stderr or proc.stdout or f"Exit code {proc.returncode}").strip()
+        except Exception as exc:
+            err = str(exc)
+        self._ui_call(lambda: self._on_status_failed(err))
+
+    def _on_status_ready(self, info):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "refresh_info_btn"):
+            self.refresh_info_btn.configure(state=tk.NORMAL)
+        if hasattr(self, "device_name_var") and info.get("device_name"):
+            self.device_name_var.set(info["device_name"])
+        if hasattr(self, "device_status_var"):
+            self.device_status_var.set(
+                f"Activation: {info.get('activation_state', 'Unknown')} | Supervised: {info.get('is_supervised', 'false')}"
+            )
+        self.set_status("Device activation and supervision info updated.", "ok")
+
+    def _on_status_failed(self, err):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "refresh_info_btn"):
+            self.refresh_info_btn.configure(state=tk.NORMAL)
+        self.set_status(f"Status check failed: {err}", "error")

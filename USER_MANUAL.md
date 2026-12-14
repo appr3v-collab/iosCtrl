@@ -30,3 +30,7 @@
 ### Wi-Fi Sync Enabler
 - Connect the iPhone over USB first, then toggle **Wi-Fi Sync** in the connection bar.
 - **iosCtrl** runs `.venv/bin/pymobiledevice3 lockdown wifi-connections on` (with `idevicepair wifi on/off` fallback) so the device can stay reachable over Wi-Fi after unplugging the cable.
+
+### Device Name & Supervision/Activation Inspector
+- Enter a new name and click **Rename** to run `idevicename` on the connected device.
+- Click **Inspect Status** to read `DeviceName`, `ActivationState`, and `IsSupervised` via `ideviceinfo`.

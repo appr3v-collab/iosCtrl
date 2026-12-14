@@ -112,3 +112,19 @@ def attach_wifi_sync_controls(app, parent):
     app.wifi_sync_chk = ttk.Checkbutton(box, text="Wi-Fi Sync", variable=app.wifi_sync_var, command=app.toggle_wifi_sync)
     app.wifi_sync_chk.pack(side=tk.LEFT, padx=(0, 6))
     return box
+
+def attach_device_info_controls(app, parent):
+    import tkinter as tk
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.device_name_var = tk.StringVar(value="")
+    app.device_status_var = tk.StringVar(value="Activation: Unknown | Supervised: false")
+    ttk.Label(box, text="Name:").pack(side=tk.LEFT, padx=(0, 4))
+    app.device_name_entry = ttk.Entry(box, textvariable=app.device_name_var, width=18)
+    app.device_name_entry.pack(side=tk.LEFT, padx=(0, 4))
+    app.rename_device_btn = ttk.Button(box, text="Rename", command=app.rename_ios_device)
+    app.rename_device_btn.pack(side=tk.LEFT, padx=(0, 4))
+    app.refresh_info_btn = ttk.Button(box, text="Inspect Status", command=app.refresh_device_status)
+    app.refresh_info_btn.pack(side=tk.LEFT, padx=(0, 6))
+    ttk.Label(box, textvariable=app.device_status_var).pack(side=tk.LEFT)
+    return box

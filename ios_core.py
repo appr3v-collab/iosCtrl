@@ -190,3 +190,38 @@ class WifiSyncHelper:
         if returncode == 0:
             return True, combined or "Wireless pairing updated."
         return False, combined or f"Command failed with exit code {returncode}"
+
+class DeviceNameInfoHelper:
+    """Stateless helpers for renaming iOS devices and inspecting activation/MDM supervision."""
+
+    @staticmethod
+    def build_rename_command(new_name: str, udid: str | None = None) -> list[str]:
+        import shutil
+        idevicename_bin = shutil.which("idevicename") or "idevicename"
+        cmd = [idevicename_bin]
+        if udid:
+            cmd.extend(["-u", udid])
+        cmd.append(new_name)
+        return cmd
+
+    @staticmethod
+    def build_info_command(udid: str | None = None) -> list[str]:
+        import shutil
+        ideviceinfo_bin = shutil.which("ideviceinfo") or "ideviceinfo"
+        cmd = [ideviceinfo_bin]
+        if udid:
+            cmd.extend(["-u", udid])
+        return cmd
+
+    @staticmethod
+    def parse_device_status(raw_info: str) -> dict[str, str]:
+        kv: dict[str, str] = {}
+        for line in raw_info.splitlines():
+            if ":" in line:
+                key, val = line.split(":", 1)
+                kv[key.strip()] = val.strip()
+        return {
+            "device_name": kv.get("DeviceName", ""),
+            "activation_state": kv.get("ActivationState", "Unknown"),
+            "is_supervised": kv.get("IsSupervised", "false"),
+        }
