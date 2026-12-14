@@ -10,6 +10,8 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 from ios_core import IOSCore
 import ios_ui
+from ios_specs import DeviceSpecService
+from ios_syslog import SyslogStreamController
 
 try:
     import sv_ttk
@@ -53,10 +55,6 @@ class ToolTip:
             self.tip_win.destroy()
             self.tip_win = None
 
-if __name__ == "__main__":
-    root = tk.Tk()
-    app = IOSPhoneController(root)
-    root.mainloop()
 
 class WifiSyncMixin:
     def toggle_wifi_sync(self):
@@ -693,26 +691,17 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
         def gather():
             udid = self.selected_udid.get()
-            _, raw_main = IOSCore.run_sync("ideviceinfo", [], udid=udid, use_network=self.use_wifi.get(), timeout=6)
-            _, raw_disk = IOSCore.run_sync("ideviceinfo", ["-q", "com.apple.disk_usage"], udid=udid, use_network=self.use_wifi.get(), timeout=6)
-            info = IOSCore.parse_device_info(raw_main)
-            disk = IOSCore.parse_device_info(raw_disk)
-            total_b = int(disk.get("TotalDataCapacity", 0))
-            avail_b = int(disk.get("TotalDataAvailable", 0))
-            gb = 1024 ** 3
-            report = (
-                f"Device Name:   {info.get('DeviceName', 'Unknown')}\n"
-                f"Product Type:  {info.get('ProductType', 'Unknown')}\n"
-                f"iOS Version:   iOS {info.get('ProductVersion', '?')} ({info.get('BuildVersion', '?')})\n"
-                f"UDID:          {info.get('UniqueDeviceID', udid)}\n"
-                f"Serial Number: {info.get('SerialNumber', 'Unknown')}\n"
-                f"CPU Arch:      {info.get('CPUArchitecture', 'arm64')}\n"
-                f"Wi-Fi MAC:     {info.get('WiFiAddress', 'Unknown')}\n"
-                f"Activation:    {info.get('ActivationState', 'Unknown')}\n"
-                f"----------------------------------------------\n"
-                f"Data Storage:  {avail_b / gb:.1f} GB free / {total_b / gb:.1f} GB total"
-            )
-            self.root.after(0, lambda: (box.delete("1.0", "end"), box.insert("1.0", report)))
+            service = DeviceSpecService(IOSCore.run_sync, IOSCore.parse_device_info)
+            spec_report = service.collect(udid=udid, use_network=self.use_wifi.get())
+            report = service.format_text(spec_report)
+            def _update_box():
+                try:
+                    if box.winfo_exists():
+                        box.delete("1.0", "end")
+                        box.insert("1.0", report)
+                except tk.TclError:
+                    pass
+            self.root.after(0, _update_box)
 
         threading.Thread(target=gather, daemon=True).start()
         ttk.Button(win, text="Copy Report", command=lambda: (self.root.clipboard_clear(), self.root.clipboard_append(box.get("1.0", "end").strip()), self.update_status("Specs copied to clipboard."))).pack(pady=(0, 10))
@@ -813,14 +802,14 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=12)
             self.update_status(res.stdout.strip() or res.stderr.strip() or f"{action.title()}ed {bid}")
         threading.Thread(target=worker, daemon=True).start()
-        l_ctrl = ttk.Frame(tab_logs)
+        l_ctrl = ttk.Frame(self.tab_logs)
         l_ctrl.pack(fill="x", padx=6, pady=6)
         ttk.Button(l_ctrl, text="Start", width=7, command=self.start_syslog).pack(side="left", padx=2)
         ttk.Button(l_ctrl, text="Stop", width=7, command=self.stop_syslog).pack(side="left", padx=2)
         ttk.Button(l_ctrl, text="Clear", width=7, command=lambda: self.syslog_text.delete("1.0", "end")).pack(side="left", padx=2)
         ttk.Label(l_ctrl, text="Filter:").pack(side="left", padx=(8, 4))
         ttk.Entry(l_ctrl, textvariable=self.syslog_filter).pack(side="left", fill="x", expand=True)
-        self.syslog_text = tk.Text(tab_logs, wrap="none", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#00ff66", relief="flat", padx=6, pady=6)
+        self.syslog_text = tk.Text(self.tab_logs, wrap="none", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#00ff66", relief="flat", padx=6, pady=6)
         self.syslog_text.pack(fill="both", expand=True, padx=6, pady=(0, 6))
 
         bot_bar = ttk.Frame(self.root)
@@ -967,3 +956,76 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         if out_dir:
             self.update_status(f"Starting iOS backup to {os.path.basename(out_dir)}...")
             self.run_ios_tool("idevicebackup2", ["backup", "--full", out_dir], timeout=300)
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = IOSPhoneController(root)
+    root.mainloop()
+
+    def open_syslog_viewer(self):
+        udid = self.selected_udid.get() if hasattr(self, "selected_udid") else None
+        win = tk.Toplevel(self.root)
+        win.title(f"iOS Syslog Stream - {udid or 'Default'}")
+        win.geometry("760x460")
+
+        ctrl = SyslogStreamController()
+        filter_var = tk.StringVar(value="")
+
+        top_bar = ttk.Frame(win, padding=6)
+        top_bar.pack(fill="x")
+        ttk.Label(top_bar, text="Filter:").pack(side="left", padx=(0, 4))
+        filter_entry = ttk.Entry(top_bar, textvariable=filter_var, width=28)
+        filter_entry.pack(side="left", padx=(0, 8))
+
+        text_box = tk.Text(win, wrap="none", font=("TkFixedFont", 9))
+        text_box.pack(fill="both", expand=True, padx=6, pady=4)
+
+        def _refresh_view():
+            try:
+                if not win.winfo_exists() or not text_box.winfo_exists():
+                    return
+                matched = ctrl.get_lines(filter_text=filter_var.get())
+                text_box.delete("1.0", "end")
+                if matched:
+                    text_box.insert("1.0", "\n".join(matched) + "\n")
+                    text_box.see("end")
+                win.after(250, _refresh_view)
+            except tk.TclError:
+                pass
+
+        def _on_close():
+            ctrl.stop()
+            try:
+                if win.winfo_exists():
+                    win.destroy()
+            except tk.TclError:
+                pass
+
+        btn_bar = ttk.Frame(win, padding=6)
+        btn_bar.pack(fill="x")
+        ttk.Button(btn_bar, text="Start", command=lambda: ctrl.start(udid=udid)).pack(side="left", padx=2)
+        ttk.Button(btn_bar, text="Pause/Resume", command=lambda: ctrl.set_paused(not ctrl.is_paused)).pack(side="left", padx=2)
+        ttk.Button(btn_bar, text="Clear", command=lambda: (ctrl.clear(), _refresh_view())).pack(side="left", padx=2)
+        ttk.Button(btn_bar, text="Stop", command=ctrl.stop).pack(side="left", padx=2)
+
+        win.protocol("WM_DELETE_WINDOW", _on_close)
+        ctrl.start(udid=udid)
+        win.after(250, _refresh_view)
+
+    def export_device_spec(self, report, fmt="json"):
+        if report is None:
+            self.update_status("No device specification report available to export.")
+            return None
+        ext = ".json" if fmt == "json" else ".md"
+        filetypes = [("JSON files", "*.json")] if fmt == "json" else [("Markdown files", "*.md")]
+        chosen = filedialog.asksaveasfilename(
+            parent=self.root,
+            defaultextension=ext,
+            filetypes=filetypes,
+            initialfile=f"ios_specs{ext}",
+        )
+        if not chosen:
+            return None
+        saved = DeviceSpecService.export_report(report, chosen, fmt=fmt)
+        self.update_status(f"Exported specs to {saved}")
+        return saved
