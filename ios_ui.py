@@ -103,3 +103,12 @@ def build_ui(app):
         with open(m_path, encoding="utf-8") as f:
             m_txt.insert("1.0", f.read())
     m_txt.config(state="disabled")
+
+def attach_wifi_sync_controls(app, parent):
+    import tkinter as tk
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.wifi_sync_var = tk.BooleanVar(value=False)
+    app.wifi_sync_chk = ttk.Checkbutton(box, text="Wi-Fi Sync", variable=app.wifi_sync_var, command=app.toggle_wifi_sync)
+    app.wifi_sync_chk.pack(side=tk.LEFT, padx=(0, 6))
+    return box

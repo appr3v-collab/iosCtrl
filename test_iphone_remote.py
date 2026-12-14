@@ -80,3 +80,41 @@ class TestIOSPhoneController(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+class TestWifiSyncHelper(unittest.TestCase):
+    @patch("ios_core.Path.is_file", return_value=True)
+    def test_build_wifi_toggle_command_pymobiledevice3(self, _mock_isfile):
+        cmd = WifiSyncHelper.build_wifi_toggle_command(
+            enabled=True,
+            udid="00008110-001234567890001E",
+            prefer_pymobiledevice3=True,
+        )
+        self.assertEqual(
+            cmd,
+            [
+                VENV_PYMOBILEDEVICE3,
+                "lockdown",
+                "wifi-connections",
+                "on",
+                "--udid",
+                "00008110-001234567890001E",
+            ],
+        )
+
+    @patch("ios_core.shutil.which", return_value="/usr/bin/idevicepair")
+    def test_build_wifi_toggle_command_idevicepair_fallback(self, _mock_which):
+        cmd = WifiSyncHelper.build_wifi_toggle_command(
+            enabled=False,
+            udid="ABC123",
+            prefer_pymobiledevice3=False,
+        )
+        self.assertEqual(cmd, ["/usr/bin/idevicepair", "-u", "ABC123", "wifi", "off"])
+
+    def test_parse_wifi_toggle_output_success_and_error(self):
+        ok, msg = WifiSyncHelper.parse_wifi_toggle_output(0, "Enabled", "")
+        self.assertTrue(ok)
+        self.assertEqual(msg, "Enabled")
+
+        err_ok, err_msg = WifiSyncHelper.parse_wifi_toggle_output(1, "", "Device not paired")
+        self.assertFalse(err_ok)
+        self.assertEqual(err_msg, "Device not paired")

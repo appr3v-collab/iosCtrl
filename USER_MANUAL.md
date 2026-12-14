@@ -26,3 +26,7 @@
 ## 5. iOS 17+ RemoteXPC Tunnel Note
 - On **iOS 17 or newer**, if screenshots or app launch/kill report a service error, start the RemoteXPC tunnel daemon in a terminal once:
   `sudo ~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3 remote tunneld`
+
+### Wi-Fi Sync Enabler
+- Connect the iPhone over USB first, then toggle **Wi-Fi Sync** in the connection bar.
+- **iosCtrl** runs `.venv/bin/pymobiledevice3 lockdown wifi-connections on` (with `idevicepair wifi on/off` fallback) so the device can stay reachable over Wi-Fi after unplugging the cable.

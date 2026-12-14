@@ -104,3 +104,89 @@ class IOSCore:
         cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=use_network)
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         return res.returncode, (res.stdout.strip() or res.stderr.strip())
+import shutil
+import socket
+from pathlib import Path
+
+VENV_PYMOBILEDEVICE3 = "/home/abbas/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"
+TUNNELD_HOST = "127.0.0.1"
+TUNNELD_PORT = 49151
+
+
+class TunnelHelper:
+    """Stateless helpers for RemoteXPC tunneld availability and launch commands."""
+
+    @staticmethod
+    def is_tunnel_listening(
+        host: str = TUNNELD_HOST,
+        port: int = TUNNELD_PORT,
+        timeout: float = 0.5,
+    ) -> bool:
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            return False
+
+    @staticmethod
+    def resolve_pymobiledevice3_bin(
+        venv_bin: str = VENV_PYMOBILEDEVICE3,
+    ) -> str:
+        if Path(venv_bin).is_file():
+            return venv_bin
+        found = shutil.which("pymobiledevice3")
+        return found or venv_bin
+
+    @classmethod
+    def build_tunneld_command(
+        cls,
+        venv_bin: str = VENV_PYMOBILEDEVICE3,
+        use_pkexec: bool = True,
+    ) -> list[str]:
+        bin_path = cls.resolve_pymobiledevice3_bin(venv_bin)
+        cmd = [bin_path, "remote", "tunneld"]
+        if use_pkexec:
+            pkexec_bin = shutil.which("pkexec") or "pkexec"
+            return [pkexec_bin, *cmd]
+        return cmd
+
+class WifiSyncHelper:
+    """Stateless helpers for enabling wireless pairing/sync over USB."""
+
+    @staticmethod
+    def resolve_pymobiledevice3_bin(venv_bin: str = VENV_PYMOBILEDEVICE3) -> str:
+        from pathlib import Path
+        import shutil
+        if Path(venv_bin).is_file():
+            return venv_bin
+        return shutil.which("pymobiledevice3") or venv_bin
+
+    @classmethod
+    def build_wifi_toggle_command(
+        cls,
+        enabled: bool,
+        udid: str | None = None,
+        prefer_pymobiledevice3: bool = True,
+        venv_bin: str = VENV_PYMOBILEDEVICE3,
+    ) -> list[str]:
+        import shutil
+        state_flag = "on" if enabled else "off"
+        if prefer_pymobiledevice3:
+            bin_path = cls.resolve_pymobiledevice3_bin(venv_bin)
+            cmd = [bin_path, "lockdown", "wifi-connections", state_flag]
+            if udid:
+                cmd.extend(["--udid", udid])
+            return cmd
+        idevicepair_bin = shutil.which("idevicepair") or "idevicepair"
+        cmd = [idevicepair_bin]
+        if udid:
+            cmd.extend(["-u", udid])
+        cmd.extend(["wifi", state_flag])
+        return cmd
+
+    @staticmethod
+    def parse_wifi_toggle_output(returncode: int, stdout: str, stderr: str) -> tuple[bool, str]:
+        combined = "\n".join(part.strip() for part in (stdout, stderr) if part and part.strip())
+        if returncode == 0:
+            return True, combined or "Wireless pairing updated."
+        return False, combined or f"Command failed with exit code {returncode}"

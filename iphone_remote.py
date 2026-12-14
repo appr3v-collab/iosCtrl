@@ -497,3 +497,40 @@ if __name__ == "__main__":
     root = tk.Tk()
     app = IOSPhoneController(root)
     root.mainloop()
+
+class WifiSyncMixin:
+    def toggle_wifi_sync(self):
+        import threading
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        enabled = bool(self.wifi_sync_var.get()) if hasattr(self, "wifi_sync_var") else True
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        if hasattr(self, "wifi_sync_chk"):
+            self.wifi_sync_chk.configure(state=tk.DISABLED)
+        self.set_status(f"{'Enabling' if enabled else 'Disabling'} Wi-Fi sync...", "busy")
+        threading.Thread(target=self._wifi_sync_worker, args=(enabled, udid), daemon=True).start()
+
+    def _wifi_sync_worker(self, enabled, udid):
+        import subprocess
+        from ios_core import WifiSyncHelper
+        cmd = WifiSyncHelper.build_wifi_toggle_command(enabled=enabled, udid=udid)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            ok, msg = WifiSyncHelper.parse_wifi_toggle_output(proc.returncode, proc.stdout, proc.stderr)
+        except Exception as exc:
+            ok, msg = False, str(exc)
+        self._ui_call(lambda: self._on_wifi_sync_complete(enabled, ok, msg))
+
+    def _on_wifi_sync_complete(self, enabled, ok, msg):
+        import tkinter as tk
+        if getattr(self, "is_closing", False):
+            return
+        if hasattr(self, "wifi_sync_chk"):
+            self.wifi_sync_chk.configure(state=tk.NORMAL)
+        if ok:
+            self.set_status(f"Wi-Fi sync {'enabled' if enabled else 'disabled'}: {msg}", "ok")
+        else:
+            if hasattr(self, "wifi_sync_var"):
+                self.wifi_sync_var.set(not enabled)
+            self.set_status(f"Wi-Fi sync failed: {msg}", "error")
