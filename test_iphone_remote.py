@@ -268,3 +268,24 @@ class TestBackupManagerHelperAndMixin(unittest.TestCase):
         self.assertEqual(app.statuses[-1][1], "ok")
         app._on_backup_complete(False, "Disk full")
         self.assertEqual(app.statuses[-1][1], "error")
+
+class TestSyslogDiagnosticsHelperAndMixin(unittest.TestCase):
+    @patch("ios_core.shutil.which", return_value="/usr/bin/idevicesyslog")
+    def test_build_syslog_command_and_filter(self, _mock_which):
+        from ios_core import SyslogDiagnosticsHelper
+        cmd = SyslogDiagnosticsHelper.build_syslog_command(udid="UDID7", process_filter="SpringBoard")
+        self.assertEqual(cmd, ["/usr/bin/idevicesyslog", "-u", "UDID7", "-p", "SpringBoard"])
+        self.assertTrue(SyslogDiagnosticsHelper.matches_filter("Dec 14 SpringBoard[100]: event", "springboard"))
+        self.assertFalse(SyslogDiagnosticsHelper.matches_filter("Dec 14 backboardd[80]: event", "springboard"))
+
+    def test_syslog_mixin_stop_sets_flag(self):
+        from iphone_remote import SyslogDiagnosticsMixin
+
+        class DummySyslogApp(SyslogDiagnosticsMixin):
+            def __init__(self):
+                self._syslog_stop = False
+                self._syslog_proc = None
+
+        app = DummySyslogApp()
+        app.stop_syslog_stream()
+        self.assertTrue(app._syslog_stop)

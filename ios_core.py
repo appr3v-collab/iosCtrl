@@ -308,3 +308,26 @@ class BackupManagerHelper:
             cmd.extend(["-u", udid])
         cmd.extend(["info", backup_dir])
         return cmd
+
+class SyslogDiagnosticsHelper:
+    """Stateless helpers for streaming and filtering iOS device syslogs via idevicesyslog."""
+
+    @staticmethod
+    def build_syslog_command(
+        udid: str | None = None,
+        process_filter: str | None = None,
+    ) -> list[str]:
+        import shutil
+        bin_path = shutil.which("idevicesyslog") or "idevicesyslog"
+        cmd = [bin_path]
+        if udid:
+            cmd.extend(["-u", udid])
+        if process_filter and process_filter.strip():
+            cmd.extend(["-p", process_filter.strip()])
+        return cmd
+
+    @staticmethod
+    def matches_filter(line: str, keyword: str | None = None) -> bool:
+        if not keyword or not keyword.strip():
+            return True
+        return keyword.strip().lower() in line.lower()

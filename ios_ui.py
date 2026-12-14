@@ -167,3 +167,17 @@ def attach_backup_controls(app, parent):
     app.start_backup_btn = ttk.Button(box, text="Start Backup", command=app.start_ios_backup)
     app.start_backup_btn.pack(side=tk.LEFT)
     return box
+
+def attach_syslog_controls(app, parent):
+    import tkinter as tk
+    from tkinter import ttk
+    box = ttk.Frame(parent)
+    app.syslog_filter_var = tk.StringVar(value="")
+    ttk.Label(box, text="Syslog Filter:").pack(side=tk.LEFT, padx=(0, 4))
+    app.syslog_filter_entry = ttk.Entry(box, textvariable=app.syslog_filter_var, width=18)
+    app.syslog_filter_entry.pack(side=tk.LEFT, padx=(0, 4))
+    app.start_syslog_btn = ttk.Button(box, text="Start Syslog", command=app.start_syslog_stream)
+    app.start_syslog_btn.pack(side=tk.LEFT, padx=(0, 4))
+    app.stop_syslog_btn = ttk.Button(box, text="Stop Syslog", command=app.stop_syslog_stream)
+    app.stop_syslog_btn.pack(side=tk.LEFT)
+    return box

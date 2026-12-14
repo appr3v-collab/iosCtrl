@@ -50,3 +50,6 @@
 
 ### Backup Manager (`idevicebackup2`)
 - Choose a target **Backup Dir**, optionally check **Full**, and click **Start Backup** to run `idevicebackup2 backup` in the background.
+
+### Live Syslog Diagnostics (`idevicesyslog`)
+- Optionally enter a process or keyword filter, click **Start Syslog** to stream device logs in a background thread, and click **Stop Syslog** to terminate the stream cleanly.

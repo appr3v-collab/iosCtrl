@@ -738,3 +738,62 @@ class BackupManagerMixin:
             self.set_status(f"Backup completed: {msg}", "ok")
         else:
             self.set_status(f"Backup failed: {msg}", "error")
+
+class SyslogDiagnosticsMixin:
+    def start_syslog_stream(self):
+        import subprocess
+        import threading
+        from ios_core import SyslogDiagnosticsHelper
+        if getattr(self, "is_closing", False):
+            return
+        if getattr(self, "_syslog_proc", None) is not None:
+            return
+        udid = getattr(self, "selected_udid", None) or getattr(self, "current_udid", None)
+        flt = self.syslog_filter_var.get().strip() if hasattr(self, "syslog_filter_var") else ""
+        cmd = SyslogDiagnosticsHelper.build_syslog_command(udid=udid, process_filter=flt or None)
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+        except Exception as exc:
+            self.set_status(f"Syslog start failed: {exc}", "error")
+            return
+        self._syslog_proc = proc
+        self._syslog_stop = False
+        self.set_status("Streaming iOS syslog...", "busy")
+        threading.Thread(target=self._syslog_reader_worker, args=(proc, flt), daemon=True).start()
+
+    def _syslog_reader_worker(self, proc, keyword):
+        from ios_core import SyslogDiagnosticsHelper
+        try:
+            if proc.stdout is not None:
+                for raw_line in proc.stdout:
+                    if getattr(self, "_syslog_stop", False) or getattr(self, "is_closing", False):
+                        break
+                    line = raw_line.rstrip("\r\n")
+                    if SyslogDiagnosticsHelper.matches_filter(line, keyword):
+                        self._ui_call(lambda l=line: self._on_syslog_line(l))
+        finally:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            self._syslog_proc = None
+            self._ui_call(lambda: self.set_status("Syslog stream stopped.", "ok"))
+
+    def _on_syslog_line(self, line):
+        if hasattr(self, "append_log"):
+            self.append_log(line)
+
+    def stop_syslog_stream(self):
+        self._syslog_stop = True
+        proc = getattr(self, "_syslog_proc", None)
+        if proc is not None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
