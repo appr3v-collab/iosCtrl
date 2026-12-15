@@ -749,6 +749,48 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("/DCIM/100APPLE", items[0])
             win.destroy()
 
+
+    def test_media_browser_mov_video_thumbnail_preview(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        def fake_sub(cmd, **kw):
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="IMG_0647.MOV\n", stderr="")
+            if "-c" in cmd:
+                return MagicMock(returncode=0, stdout='{"st_size": "5242880", "st_ifmt": "S_IFREG"}', stderr="")
+            if "pull" in cmd:
+                out_dir = cmd[cmd.index("pull") + 2]
+                with open(os.path.join(out_dir, "IMG_0647.MOV"), "wb") as f:
+                    f.write(b"\x00\x00\x00\x18ftypqt  FAKE_MOV")
+                return MagicMock(returncode=0, stdout="", stderr="")
+            if cmd and "ffmpeg" in str(cmd[0]):
+                from PIL import Image
+                Image.new("RGB", (64, 64), color="orange").save(cmd[-1])
+                return MagicMock(returncode=0, stdout="", stderr="")
+            if cmd and "ffprobe" in str(cmd[0]):
+                return MagicMock(returncode=0, stdout='{"streams": [{"width": 1920, "height": 1080, "duration": "12.5"}]}', stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with patch("iphone_remote.shutil.which", side_effect=lambda x: f"/usr/bin/{x}" if x in ("ffmpeg", "ffprobe") else None), \
+             patch("iphone_remote.subprocess.run", side_effect=fake_sub), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            self.root.update()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            pane = win.winfo_children()[3]
+            lst = pane.winfo_children()[0].winfo_children()[0]
+            info_box = pane.winfo_children()[1].winfo_children()[1]
+            items = list(lst.get(0, "end"))
+            lst.selection_set(items.index("[VID]  IMG_0647.MOV"))
+            lst.event_generate("<<ListboxSelect>>")
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertIsNotNone(win._thumb_img)
+            info_txt = info_box.get("1.0", "end")
+            self.assertIn("1920x1080 px", info_txt)
+            self.assertIn("12.5 s", info_txt)
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

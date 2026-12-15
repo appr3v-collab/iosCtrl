@@ -1,3 +1,4 @@
+import shutil
 import json
 import zipfile
 import io
@@ -2087,6 +2088,60 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                             win._thumb_img = None
                             thumb_lbl.configure(image="", text=f"Image preview error: {e}\n(Click Open File to view externally)")
                             return
+                    if low.endswith((".mov", ".mp4", ".m4v", ".avi")):
+                        try:
+                            from PIL import Image, ImageTk
+                            frame_png = os.path.join(tmp_dir, "vid_thumb.png")
+                            vid_meta = []
+                            ffm = shutil.which("ffmpeg")
+                            if ffm:
+                                subprocess.run([ffm, "-y", "-ss", "00:00:01", "-i", local_fp, "-frames:v", "1", frame_png], capture_output=True, timeout=8)
+                                if not os.path.exists(frame_png):
+                                    subprocess.run([ffm, "-y", "-i", local_fp, "-frames:v", "1", frame_png], capture_output=True, timeout=8)
+                            ffp = shutil.which("ffprobe")
+                            if ffp:
+                                pr = subprocess.run([ffp, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate,duration", "-of", "json", local_fp], capture_output=True, text=True, timeout=6)
+                                if (pr.stdout or "").strip().startswith("{"):
+                                    pinfo = json.loads(pr.stdout).get("streams", [{}])[0]
+                                    if pinfo.get("width") and pinfo.get("height"):
+                                        vid_meta.append(f"Video: {pinfo['width']}x{pinfo['height']} px")
+                                    if pinfo.get("duration"):
+                                        try:
+                                            vid_meta.append(f"Duration: {float(pinfo['duration']):.1f} s")
+                                        except Exception:
+                                            pass
+                            if not os.path.exists(frame_png):
+                                try:
+                                    import cv2
+                                    cap = cv2.VideoCapture(local_fp)
+                                    ok_f, bgr = cap.read()
+                                    if ok_f and bgr is not None:
+                                        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                                        Image.fromarray(rgb).save(frame_png)
+                                        w_v = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                                        h_v = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                                        fps_v = cap.get(cv2.CAP_PROP_FPS) or 0
+                                        cnt_v = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+                                        if w_v and h_v and not vid_meta:
+                                            vid_meta.append(f"Video: {w_v}x{h_v} px")
+                                        if fps_v > 0 and cnt_v > 0:
+                                            vid_meta.append(f"Duration: {cnt_v / fps_v:.1f} s ({fps_v:.0f} fps)")
+                                    cap.release()
+                                except Exception:
+                                    pass
+                            if os.path.exists(frame_png):
+                                im = Image.open(frame_png)
+                                im.thumbnail((280, 320))
+                                tk_im = ImageTk.PhotoImage(im, master=win)
+                                win._thumb_img = tk_im
+                                thumb_lbl.configure(image=tk_im, text="")
+                                st_fallback = stat_holder or {"st_size": os.path.getsize(local_fp), "st_ifmt": "S_IFREG"}
+                                info_box.delete("1.0", "end")
+                                info_box.insert("1.0", _format_afc_stat(name, remote_fp, st_fallback, vid_meta))
+                                return
+                        except Exception:
+                            pass
+
                     win._thumb_img = None
                     try:
                         if low.endswith(".plist"):
