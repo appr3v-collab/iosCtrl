@@ -1921,7 +1921,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             remote_fp = f"{cur}/{name}" if cur != "/" else f"/{name}"
             low = name.lower()
             is_img = low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic"))
-            is_txt = low.endswith((".txt", ".json", ".plist", ".xml", ".log", ".csv", ".md"))
+            is_dir_guess = "." not in name
             stat_holder = {}
 
             def stat_worker():
@@ -1935,23 +1935,24 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 self.root.after(0, _set_info)
             threading.Thread(target=stat_worker, daemon=True).start()
 
-            if not is_img and not is_txt:
+            if is_dir_guess:
                 win._thumb_img = None
-                thumb_lbl.configure(image="", text=f"Selected: {name}\n\n(Double-click if folder, or click Download)")
+                thumb_lbl.configure(image="", text=f"Folder: {name}\n\n(Double-click to open folder)")
                 return
             thumb_lbl.configure(image="", text=f"Loading preview for {name}...")
             def worker():
                 pym, tail = _afc_base()
                 tmp_dir = tempfile.mkdtemp(prefix="ios_afc_prev_")
-                res = subprocess.run(pym + ["pull", remote_fp, tmp_dir] + tail, capture_output=True, text=True, timeout=15)
+                res = subprocess.run(pym + ["pull", remote_fp, tmp_dir] + tail, capture_output=True, text=True, timeout=20)
                 local_fp = os.path.join(tmp_dir, os.path.basename(name))
                 def _render():
                     if not win.winfo_exists():
                         return
                     if res.returncode != 0 or not os.path.exists(local_fp):
                         win._thumb_img = None
-                        thumb_lbl.configure(image="", text=f"Preview unavailable for {name}\n(Click Download to save locally)")
+                        thumb_lbl.configure(image="", text=f"Preview unavailable for {name}\n(Double-click if folder, or click Download)")
                         return
+                    win._last_pulled_fp = local_fp
                     if is_img:
                         try:
                             from PIL import Image, ImageTk
@@ -1978,15 +1979,43 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                             return
                         except Exception as e:
                             win._thumb_img = None
-                            thumb_lbl.configure(image="", text=f"Image preview error: {e}")
+                            thumb_lbl.configure(image="", text=f"Image preview error: {e}\n(Click Open File to view externally)")
                             return
-                    if is_txt:
-                        try:
-                            snippet = open(local_fp, encoding="utf-8", errors="replace").read(1200)
-                            win._thumb_img = None
-                            thumb_lbl.configure(image="", text=snippet or "(Empty file)")
-                        except Exception as e:
-                            thumb_lbl.configure(image="", text=f"Read error: {e}")
+                    win._thumb_img = None
+                    try:
+                        if low.endswith(".plist"):
+                            import plistlib
+                            with open(local_fp, "rb") as pf:
+                                pdata = plistlib.load(pf)
+                            preview_txt = json.dumps(pdata, indent=2, default=str)[:1400]
+                        elif low.endswith((".sqlite", ".sqlite3", ".db")):
+                            import sqlite3
+                            conn = sqlite3.connect(local_fp)
+                            tbls = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+                            rows_info = [f"* {t} ({conn.execute(f'SELECT COUNT(*) FROM [{t}]').fetchone()[0]} rows)" for t in tbls[:15]]
+                            conn.close()
+                            preview_txt = f"SQLite Database ({len(tbls)} tables):\n" + ("\n".join(rows_info) or "(No tables)")
+                        elif low.endswith((".zip", ".ipa")):
+                            with zipfile.ZipFile(local_fp, "r") as zf:
+                                znames = zf.namelist()
+                            preview_txt = f"Archive ({len(znames)} entries):\n" + "\n".join(f"* {n}" for n in znames[:25])
+                        elif low.endswith(".pdf"):
+                            pdf_res = subprocess.run(["pdftotext", "-f", "1", "-l", "1", local_fp, "-"], capture_output=True, text=True, timeout=5)
+                            preview_txt = (pdf_res.stdout or "").strip()[:1400] or "(PDF document - click Open File to view)"
+                        elif low.endswith((".txt", ".json", ".xml", ".log", ".csv", ".md", ".ini", ".cfg", ".yaml", ".yml", ".py", ".sh", ".html", ".js", ".css", ".aae")):
+                            preview_txt = open(local_fp, encoding="utf-8", errors="replace").read(1400) or "(Empty text file)"
+                        else:
+                            raw_b = open(local_fp, "rb").read(256)
+                            hex_lines = []
+                            for off in range(0, len(raw_b), 16):
+                                chunk = raw_b[off:off+16]
+                                hx = " ".join(f"{b:02x}" for b in chunk)
+                                asc = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk)
+                                hex_lines.append(f"{off:04x}: {hx:<47}  {asc}")
+                            preview_txt = f"Binary / Media Preview ({os.path.getsize(local_fp):,} bytes):\n\n" + "\n".join(hex_lines)
+                        thumb_lbl.configure(image="", text=preview_txt)
+                    except Exception as e:
+                        thumb_lbl.configure(image="", text=f"File ready ({os.path.getsize(local_fp):,} bytes)\nPreview note: {e}")
                 self.root.after(0, _render)
             threading.Thread(target=worker, daemon=True).start()
 
@@ -2025,8 +2054,17 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
         lst.bind("<<ListboxSelect>>", preview_selected)
         lst.bind("<Double-Button-1>", on_open)
-        ttk.Button(top, text="List", width=7, command=list_dir).pack(side="left", padx=2)
-        ttk.Button(top, text="Download", width=10, command=pull_selected).pack(side="left", padx=2)
+        def open_external():
+            fp = getattr(win, "_last_pulled_fp", None)
+            if fp and os.path.exists(fp):
+                subprocess.Popen(["xdg-open", fp])
+                self.update_status(f"Opened {os.path.basename(fp)} with system viewer.")
+            else:
+                self.update_status("Select a file first so it downloads to preview cache, then click Open File.")
+
+        ttk.Button(top, text="List", width=6, command=list_dir).pack(side="left", padx=2)
+        ttk.Button(top, text="Open File", width=9, command=open_external).pack(side="left", padx=2)
+        ttk.Button(top, text="Download", width=9, command=pull_selected).pack(side="left", padx=2)
         list_dir("/")
 
     def export_full_audit_bundle(self):

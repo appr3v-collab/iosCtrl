@@ -584,6 +584,64 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIsNotNone(win._thumb_img)
             win.destroy()
 
+
+    def test_media_browser_universal_file_previews(self):
+        import plistlib, zipfile
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        def fake_afc(cmd, **kw):
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="Info.plist\nbackup.zip\nraw.bin\n", stderr="")
+            if "-c" in cmd:
+                return MagicMock(returncode=0, stdout='{"st_size": "128", "st_ifmt": "S_IFREG"}', stderr="")
+            if "pull" in cmd:
+                remote_fp = cmd[cmd.index("pull") + 1]
+                out_dir = cmd[cmd.index("pull") + 2]
+                bname = os.path.basename(remote_fp)
+                dest = os.path.join(out_dir, bname)
+                if bname == "Info.plist":
+                    with open(dest, "wb") as f:
+                        plistlib.dump({"CFBundleName": "DemoApp"}, f)
+                elif bname == "backup.zip":
+                    with zipfile.ZipFile(dest, "w") as zf:
+                        zf.writestr("manifest.json", "{}")
+                else:
+                    with open(dest, "wb") as f:
+                        f.write(b"\x89PNG\r\n\x1a\nTESTDATA")
+                return MagicMock(returncode=0, stdout="", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with patch("iphone_remote.subprocess.run", side_effect=fake_afc), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            self.root.update()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            pane = win.winfo_children()[2]
+            lst = pane.winfo_children()[0].winfo_children()[0]
+            thumb_lbl = pane.winfo_children()[1].winfo_children()[0]
+            items = list(lst.get(0, "end"))
+
+            lst.selection_set(items.index("[DOC]  Info.plist"))
+            lst.event_generate("<<ListboxSelect>>")
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertIn("DemoApp", str(thumb_lbl.cget("text")))
+
+            lst.selection_clear(0, "end")
+            lst.selection_set(items.index("[FILE] backup.zip"))
+            lst.event_generate("<<ListboxSelect>>")
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertIn("manifest.json", str(thumb_lbl.cget("text")))
+
+            lst.selection_clear(0, "end")
+            lst.selection_set(items.index("[FILE] raw.bin"))
+            lst.event_generate("<<ListboxSelect>>")
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertIn("Binary / Media Preview", str(thumb_lbl.cget("text")))
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
