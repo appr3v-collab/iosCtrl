@@ -45,7 +45,7 @@ class _DummyRemoteHost:
 
 
 def _load_remote_methods() -> tuple[dict[str, object], MagicMock, MagicMock]:
-    src = Path(__file__).resolve().parents[1] / "iphone_remote.py".read_text(encoding="utf-8")
+    src = (Path(__file__).resolve().parents[1] / "iphone_remote.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     targets = {"export_device_spec", "open_syslog_viewer"}
     selected_nodes = [
@@ -69,7 +69,7 @@ def _load_remote_methods() -> tuple[dict[str, object], MagicMock, MagicMock]:
 
 class TestUICallbacksAndExport(unittest.TestCase):
     def test_iphone_remote_ast_valid_and_has_syslog_and_export(self) -> None:
-        src = Path(__file__).resolve().parents[1] / "iphone_remote.py".read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parents[1] / "iphone_remote.py").read_text(encoding="utf-8")
         tree = ast.parse(src)
         func_names = {
             node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
