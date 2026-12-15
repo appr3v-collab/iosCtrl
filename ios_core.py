@@ -49,6 +49,20 @@ class IOSCore:
         return cmd
 
     @staticmethod
+    def parse_pymobiledevice3_usbmux(raw_json):
+        udids = []
+        try:
+            items = json.loads(raw_json)
+            if isinstance(items, list):
+                for d in items:
+                    u = str(d.get("UniqueDeviceID") or d.get("Identifier") or "").strip()
+                    if u and u not in udids:
+                        udids.append(u)
+        except Exception:
+            pass
+        return udids
+
+    @staticmethod
     def parse_udids(idevice_id_output):
         seen = []
         for line in idevice_id_output.splitlines():

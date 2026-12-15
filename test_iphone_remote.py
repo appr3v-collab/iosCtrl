@@ -429,6 +429,11 @@ class TestIOSPhoneController(unittest.TestCase):
             zips = [f for f in os.listdir(work_td) if f.startswith("ios_audit_") and f.endswith(".zip")]
             self.assertEqual(len(zips), 1)
 
+
+    def test_wifi_usbmux_discovery_parser(self):
+        raw = '[{"Identifier": "00008110-WIFI1234", "ConnectionType": "Network"}]'
+        self.assertEqual(IOSCore.parse_pymobiledevice3_usbmux(raw), ["00008110-WIFI1234"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

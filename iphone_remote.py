@@ -946,6 +946,17 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                             udids.append(u)
                 except Exception:
                     pass
+            if self.use_wifi.get() or not udids:
+                try:
+                    pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+                    if not os.path.exists(pym):
+                        pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+                    res = subprocess.run([pym, "usbmux", "list"], capture_output=True, text=True, timeout=6)
+                    for u in IOSCore.parse_pymobiledevice3_usbmux(res.stdout):
+                        if u not in udids:
+                            udids.append(u)
+                except Exception:
+                    pass
             def update_ui():
                 if udids:
                     self.device_combo["values"] = udids
