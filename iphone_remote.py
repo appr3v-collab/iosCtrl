@@ -1798,11 +1798,20 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             cur = (target or path_var.get() or "/").strip()
             if not cur.startswith("/"):
                 cur = "/" + cur
+            if len(cur) > 1:
+                cur = cur.rstrip("/")
             path_var.set(cur)
             def worker():
                 pym, tail = _afc_base()
-                res = subprocess.run([pym, "afc", "ls", cur] + tail, capture_output=True, text=True, timeout=10)
-                entries = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip() and ln.strip() not in (".", "..")]
+                res = subprocess.run([pym, "afc", "ls", cur] + tail, capture_output=True, text=True, timeout=12)
+                entries = []
+                for ln in (res.stdout or "").splitlines():
+                    p_item = ln.strip()
+                    if not p_item or p_item in (".", "..") or p_item.rstrip("/") == cur:
+                        continue
+                    base = os.path.basename(p_item.rstrip("/"))
+                    if base:
+                        entries.append(base)
                 def _fill():
                     if not win.winfo_exists():
                         return
@@ -1814,7 +1823,11 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     for e in entries:
                         raw_names.append(e)
                         lst.insert("end", _tag_entry(e))
-                    self.update_status(f"AFC listed {len(entries)} item(s) in {cur}")
+                    if res.returncode != 0 and not entries:
+                        err = (res.stderr or res.stdout or "Empty or inaccessible").strip().splitlines()[-1]
+                        self.update_status(f"AFC ({cur}): {err}")
+                    else:
+                        self.update_status(f"AFC listed {len(entries)} item(s) in {cur}")
                 self.root.after(0, _fill)
             threading.Thread(target=worker, daemon=True).start()
 
