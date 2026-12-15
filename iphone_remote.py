@@ -1852,8 +1852,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         err = (res.stderr or res.stdout or "Empty or inaccessible").strip().splitlines()[-1]
                         self.update_status(f"AFC ({cur}): {err}")
                     else:
-                        if cur == "/Downloads" and not entries and container_var.get().startswith("Media"):
-                            self.update_status("AFC /Downloads is empty (Safari/Files downloads are sandboxed; use Backup or select a file-sharing app in Scope).")
+                        if cur in ("/Downloads", "/Documents") and not entries and container_var.get().startswith("Media"):
+                            self.update_status(f"AFC {cur} has no files in Media root — select an app bundle ID in Scope to browse its /Documents sandbox.")
                         else:
                             self.update_status(f"AFC listed {len(entries)} item(s) in {cur}")
                 self.root.after(0, _fill)
