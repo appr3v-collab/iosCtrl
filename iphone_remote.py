@@ -1811,15 +1811,37 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             path_var.set(cur)
             def worker():
                 pym, tail = _afc_base()
-                res = subprocess.run([pym, "afc", "ls", cur] + tail, capture_output=True, text=True, timeout=12)
+                py_exe = os.path.join(os.path.dirname(pym), "python")
+                if not os.path.exists(py_exe):
+                    py_exe = sys.executable
+                udid = self.selected_udid.get()
+                is_wifi = IOSCore.is_wifi_ip_target(udid)
+                tgt = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
+                code = (
+                    "import json, sys; "
+                    "from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp; "
+                    "from pymobiledevice3.services.afc import AfcService; "
+                    "ld = create_using_tcp(sys.argv[2]) if sys.argv[1] == 'wifi' else create_using_usbmux(serial=sys.argv[2] or None); "
+                    "print(json.dumps(AfcService(ld).listdir(sys.argv[3])))"
+                )
+                res = subprocess.run([py_exe, "-c", code, "wifi" if is_wifi else "usb", tgt, cur], capture_output=True, text=True, timeout=12)
                 entries = []
-                for ln in (res.stdout or "").splitlines():
-                    p_item = ln.strip()
-                    if not p_item or p_item in (".", "..") or p_item.rstrip("/") == cur:
-                        continue
-                    base = os.path.basename(p_item.rstrip("/"))
-                    if base:
-                        entries.append(base)
+                raw_out = (res.stdout or "").strip()
+                if raw_out.startswith("["):
+                    try:
+                        entries = [str(x) for x in json.loads(raw_out) if str(x) not in (".", "..")]
+                    except Exception:
+                        pass
+                else:
+                    import re
+                    ansi_re = re.compile(r"\x1b\[[0-9;]*m")
+                    for ln in raw_out.splitlines():
+                        p_item = ansi_re.sub("", ln).strip()
+                        if not p_item or p_item in (".", "..") or p_item.rstrip("/") == cur:
+                            continue
+                        base = os.path.basename(p_item.rstrip("/"))
+                        if base:
+                            entries.append(base)
                 def _fill():
                     if not win.winfo_exists():
                         return
@@ -1828,7 +1850,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     if cur != "/":
                         raw_names.append("..")
                         lst.insert("end", "..")
-                    for e in entries:
+                    for e in sorted(entries, key=lambda x: ("." in x, x.lower())):
                         raw_names.append(e)
                         lst.insert("end", _tag_entry(e))
                     if res.returncode != 0 and not entries:
