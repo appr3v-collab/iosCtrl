@@ -452,7 +452,7 @@ class TestIOSPhoneController(unittest.TestCase):
             mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
             self.app.run_ios_tool("ideviceinfo", [])
             cmd = mock_run.call_args[0][0]
-            self.assertIn("--hostname", cmd)
+            self.assertIn("--mobdev2-host", cmd)
             self.assertIn("192.168.3.120", cmd)
 
 if __name__ == "__main__":

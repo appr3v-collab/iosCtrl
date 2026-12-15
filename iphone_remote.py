@@ -917,23 +917,23 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
         if tool == "ideviceinfo":
             if "-q" in args and "com.apple.mobile.battery" in args:
-                return [pym, "lockdown", "info", "--hostname", ip, "-k", "BatteryCurrentCapacity"]
-            return [pym, "lockdown", "info", "--hostname", ip]
+                return [pym, "lockdown", "info", "--mobdev2-host", ip, "-k", "BatteryCurrentCapacity"]
+            return [pym, "lockdown", "info", "--mobdev2-host", ip]
         if tool == "ideviceinstaller":
             if args and args[0] == "list":
-                return [pym, "apps", "list", "--hostname", ip]
+                return [pym, "apps", "list", "--mobdev2-host", ip]
             if len(args) >= 2 and args[0] == "install":
-                return [pym, "apps", "install", "--hostname", ip, args[1]]
+                return [pym, "apps", "install", "--mobdev2-host", ip, args[1]]
             if len(args) >= 2 and args[0] == "uninstall":
-                return [pym, "apps", "uninstall", "--hostname", ip, args[1]]
+                return [pym, "apps", "uninstall", "--mobdev2-host", ip, args[1]]
         if tool == "idevicediagnostics" and args:
-            return [pym, "diagnostics", args[0], "--hostname", ip]
+            return [pym, "diagnostics", args[0], "--mobdev2-host", ip]
         if tool == "idevicescreenshot" and args:
-            return [pym, "developer", "dvt", "screenshot", "--hostname", ip, args[-1]]
+            return [pym, "developer", "dvt", "screenshot", "--mobdev2-host", ip, args[-1]]
         if tool == "idevicecrashreport" and args:
-            return [pym, "crash", "pull", "--hostname", ip, args[-1]]
+            return [pym, "crash", "pull", "--mobdev2-host", ip, args[-1]]
         if tool == "idevicebackup2" and args:
-            return [pym, "backup2"] + args + ["--hostname", ip]
+            return [pym, "backup2"] + args + ["--mobdev2-host", ip]
         return None
 
     def run_ios_tool(self, tool, args, use_udid=True, callback=None, timeout=12):
