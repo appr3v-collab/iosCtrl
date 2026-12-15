@@ -633,7 +633,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
     def update_status(self, message):
         full_msg = str(message or "").strip()
-        if full_msg and not full_msg.startswith("{"):
+        if full_msg and not full_msg.startswith("{") and "BatteryCurrentCapacity:" not in full_msg:
             if not hasattr(self, "status_history"):
                 self.status_history = []
             ts = time.strftime("%H:%M:%S")
