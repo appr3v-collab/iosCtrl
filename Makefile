@@ -24,8 +24,13 @@ build: test
 		--name $(APP_NAME) \
 		--collect-all sv_ttk \
 		--collect-all tkinterdnd2 \
+		--collect-all pillow_heif \
+		--collect-all pymobiledevice3 \
 		--hidden-import PIL._tkinter_finder \
+		--hidden-import arabic_reshaper \
+		--hidden-import bidi.algorithm \
 		--add-data "USER_MANUAL.md:." \
+		--add-data "USER_MANUAL_AR.md:." \
 		$(ENTRY)
 
 install-desktop:

@@ -668,9 +668,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 self.root.after(0, self.refresh_tunnel_badge)
             threading.Thread(target=stop_worker, daemon=True).start()
             return
-        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-        if not os.path.exists(pym):
-            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        _pbase = _pym_base_cmd()
+        pym = _pbase[0]
         self.update_status("Starting RemoteXPC tunneld (enter password if prompted)...")
         def worker():
             try:
@@ -959,9 +958,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 subprocess.Popen(["wireshark", saved], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return
 
-        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-        if not os.path.exists(pym):
-            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        _pbase = _pym_base_cmd()
+        pym = _pbase[0]
         out_pcap = os.path.join(os.getcwd(), f"ios_capture_{int(time.time())}.pcap")
         udid = self.selected_udid.get()
         cmd = [pym, "pcap", out_pcap]
@@ -1031,34 +1029,33 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.root.destroy()
 
     def _pym_cmd_for_wifi_ip(self, tool, args, ip):
-        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-        if not os.path.exists(pym):
-            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        _pbase = _pym_base_cmd()
+        pym = _pbase[0]
         if tool == "ideviceinfo":
             if "-q" in args and "com.apple.mobile.battery" in args:
-                return [pym, "lockdown", "get", "com.apple.mobile.battery", "--mobdev2-host", ip]
-            return [pym, "lockdown", "info", "--mobdev2-host", ip]
+                return _pbase + ["lockdown", "get", "com.apple.mobile.battery", "--mobdev2-host", ip]
+            return _pbase + ["lockdown", "info", "--mobdev2-host", ip]
         if tool == "ideviceinstaller":
             if args and args[0] == "list":
-                return [pym, "apps", "list", "--mobdev2-host", ip]
+                return _pbase + ["apps", "list", "--mobdev2-host", ip]
             if len(args) >= 2 and args[0] == "install":
-                return [pym, "apps", "install", "--mobdev2-host", ip, args[1]]
+                return _pbase + ["apps", "install", "--mobdev2-host", ip, args[1]]
             if len(args) >= 2 and args[0] == "uninstall":
-                return [pym, "apps", "uninstall", "--mobdev2-host", ip, args[1]]
+                return _pbase + ["apps", "uninstall", "--mobdev2-host", ip, args[1]]
         if tool == "idevicediagnostics" and args:
             if args[0] == "diagnostics":
-                return [pym, "diagnostics", "battery", "single", "--mobdev2-host", ip]
-            return [pym, "diagnostics", args[0], "--mobdev2-host", ip]
+                return _pbase + ["diagnostics", "battery", "single", "--mobdev2-host", ip]
+            return _pbase + ["diagnostics", args[0], "--mobdev2-host", ip]
         if tool == "idevicescreenshot" and args:
-            return [pym, "developer", "dvt", "screenshot", "--mobdev2-host", ip, args[-1]]
+            return _pbase + ["developer", "dvt", "screenshot", "--mobdev2-host", ip, args[-1]]
         if tool == "idevicecrashreport" and args:
-            return [pym, "crash", "pull", "--mobdev2-host", ip, args[-1]]
+            return _pbase + ["crash", "pull", "--mobdev2-host", ip, args[-1]]
         if tool == "idevicebackup2" and args:
-            return [pym, "backup2"] + args + ["--mobdev2-host", ip]
+            return _pbase + ["backup2"] + args + ["--mobdev2-host", ip]
         if tool == "idevicename" and args:
-            return [pym, "lockdown", "set-value", "DeviceName", args[0], "--mobdev2-host", ip]
+            return _pbase + ["lockdown", "set-value", "DeviceName", args[0], "--mobdev2-host", ip]
         if tool == "ideviceprovision" and args:
-            return [pym, "provision", "list", "--mobdev2-host", ip]
+            return _pbase + ["provision", "list", "--mobdev2-host", ip]
         return None
 
     def run_ios_tool(self, tool, args, use_udid=True, callback=None, timeout=12):
@@ -1158,9 +1155,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
     def enable_wifi_sync(self):
         self.update_status("Enabling Wi-Fi sync over USB...")
-        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-        if not os.path.exists(pym):
-            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        _pbase = _pym_base_cmd()
+        pym = _pbase[0]
         udid = self.selected_udid.get()
         cmd = [pym, "lockdown", "wifi-connections", "on"]
         if udid and udid != "No iOS devices found":
@@ -1281,9 +1277,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.update_status(f"Saved screen recording: {os.path.basename(self.rec_file or 'iphone_rec.mp4')}")
             return
 
-        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-        if not os.path.exists(pym):
-            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        _pbase = _pym_base_cmd()
+        pym = _pbase[0]
         out_vid = os.path.join(os.getcwd(), f"iphone_rec_{int(time.time())}.mp4")
         udid = self.selected_udid.get()
         cmd = [pym, "developer", "dvt", "screen-recording", out_vid]
@@ -1305,9 +1300,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         body = simpledialog.askstring("Simulate Push", f"Notification alert text for {bid}:", initialvalue="Test Push from iosCtrl", parent=self.root)
         if not body:
             return
-        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-        if not os.path.exists(pym):
-            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        _pbase = _pym_base_cmd()
+        pym = _pbase[0]
         payload_file = os.path.join(tempfile.gettempdir(), f"ios_push_{os.getpid()}.json")
         with open(payload_file, "w", encoding="utf-8") as pf:
             pf.write(f'{{"aps":{{"alert":"{body}","sound":"default"}}}}')
@@ -1464,9 +1458,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         if not bid:
             self.update_status("Select or type a bundle ID first.")
             return
-        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-        if not os.path.exists(pym):
-            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        _pbase = _pym_base_cmd()
+        pym = _pbase[0]
         out_png = os.path.join(os.getcwd(), f"{bid}_icon.png")
         udid = self.selected_udid.get()
         cmd = [pym, "springboard", "icon", bid, out_png]
@@ -1884,8 +1877,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             tail = ["--mobdev2-host", udid.split()[0]] if IOSCore.is_wifi_ip_target(udid) else (["--udid", udid] if (udid and udid != "No iOS devices found") else [])
             scope = (container_var.get() or "").strip()
             if scope and not scope.startswith("Media"):
-                return [pym, "apps", "afc", scope], tail
-            return [pym, "afc"], tail
+                return _pbase + ["apps", "afc", scope], tail
+            return _pbase + ["afc"], tail
 
         def _tag_entry(name):
             low = name.lower()
@@ -2725,7 +2718,25 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.update_status(f"Saved full audit bundle: {os.path.basename(zip_out)}")
         threading.Thread(target=worker, daemon=True).start()
 
+def _pym_base_cmd():
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "-m", "pymobiledevice3"]
+    if os.name == "nt":
+        win_pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "Scripts", "pymobiledevice3.exe")
+        if os.path.exists(win_pym):
+            return [win_pym]
+        return [sys.executable, "-m", "pymobiledevice3"]
+    pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+    if os.path.exists(pym):
+        return [pym]
+    return [os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")]
+
 if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "-m" and sys.argv[2] == "pymobiledevice3":
+        from pymobiledevice3.__main__ import main as _pym_main
+        sys.argv = ["pymobiledevice3"] + sys.argv[3:]
+        _pym_main()
+        sys.exit(0)
     root = tk.Tk()
     app = IOSPhoneController(root)
     root.mainloop()
@@ -2785,9 +2796,8 @@ if __name__ == "__main__":
             self.refresh_tunnel_badge()
             self.update_status("RemoteXPC tunneld is already running (127.0.0.1:49151).")
             return
-        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-        if not os.path.exists(pym):
-            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        _pbase = _pym_base_cmd()
+        pym = _pbase[0]
         self.update_status("Starting RemoteXPC tunneld (enter password if prompted)...")
         def worker():
             try:
