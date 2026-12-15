@@ -853,6 +853,36 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertEqual(lst.get(0), "[IMG]  alpha.jpg")
             win.destroy()
 
+
+    def test_media_browser_photo_gallery_view(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        def fake_afc(cmd, **kw):
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="pic1.jpg\npic2.png\n", stderr="")
+            if "pull" in cmd:
+                rfp = cmd[cmd.index("pull") + 1]
+                out_d = cmd[cmd.index("pull") + 2]
+                from PIL import Image
+                Image.new("RGB", (40, 40), color="red").save(os.path.join(out_d, os.path.basename(rfp)))
+                return MagicMock(returncode=0, stdout="", stderr="")
+            return MagicMock(returncode=0, stdout="{}", stderr="")
+
+        with patch("iphone_remote.subprocess.run", side_effect=fake_afc), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            self.root.update()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            sbar = win.winfo_children()[2]
+            gal_btn = sbar.winfo_children()[5]
+            gal_btn.invoke()
+            self.root.update_idletasks()
+            self.root.update()
+            gwin = [w for w in win.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            self.assertEqual(len(gwin._thumbs), 2)
+            gwin.destroy()
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

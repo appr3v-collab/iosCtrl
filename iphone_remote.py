@@ -1784,6 +1784,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ])
         sort_cb.pack(side="left", padx=3)
         ttk.Button(sbar, text="Find All", width=8, command=lambda: search_all_folders()).pack(side="left", padx=2)
+        ttk.Button(sbar, text="Gallery", width=8, command=lambda: open_gallery_view()).pack(side="left", padx=2)
         s_ent.bind("<Return>", lambda e: search_all_folders())
         sort_cb.bind("<<ComboboxSelected>>", lambda e: list_dir(path_var.get()))
 
@@ -1960,6 +1961,71 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         lst.insert("end", f"{_tag_entry(bname)}  ({os.path.dirname(full_p)})")
                     self.update_status(f"Found {len(matches)} matching item(s) across all folders.")
                 self.root.after(0, _fill_search)
+            threading.Thread(target=worker, daemon=True).start()
+
+        def open_gallery_view():
+            img_items = [
+                (i, raw_names[i], raw_paths[i])
+                for i in range(len(raw_names))
+                if raw_names[i].lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".dng"))
+            ]
+            if not img_items:
+                self.update_status("No image files in current view to display in Gallery.")
+                return
+            gwin = tk.Toplevel(win)
+            gwin.title(f"Photo Gallery ({len(img_items[:24])} thumbnails)")
+            gwin.geometry("680x500")
+            gwin._thumbs = []
+            canvas = tk.Canvas(gwin, bg="#141414", highlightthickness=0)
+            vsb = ttk.Scrollbar(gwin, orient="vertical", command=canvas.yview)
+            inner = ttk.Frame(canvas)
+            inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+            canvas.create_window((0, 0), window=inner, anchor="nw")
+            canvas.configure(yscrollcommand=vsb.set)
+            vsb.pack(side="right", fill="y")
+            canvas.pack(side="left", fill="both", expand=True)
+
+            def _select_from_gal(idx_item):
+                lst.selection_clear(0, "end")
+                lst.selection_set(idx_item)
+                lst.see(idx_item)
+                preview_selected()
+
+            def worker():
+                import io, re
+                from PIL import Image, ImageTk
+                try:
+                    import pillow_heif
+                    pillow_heif.register_heif_opener()
+                except Exception:
+                    pass
+                pym, tail = _afc_base()
+                tmp_d = tempfile.mkdtemp(prefix="ios_gal_")
+                for slot, (orig_idx, nm, rfp) in enumerate(img_items[:24]):
+                    if not gwin.winfo_exists():
+                        break
+                    subprocess.run(pym + ["pull", rfp, tmp_d] + tail, capture_output=True, text=True, timeout=15)
+                    lfp = os.path.join(tmp_d, os.path.basename(nm))
+                    if not os.path.exists(lfp):
+                        continue
+                    try:
+                        if nm.lower().endswith(".dng"):
+                            jpegs = re.findall(rb"\xff\xd8\xff[\s\S]*?\xff\xd9", open(lfp, "rb").read())
+                            im = Image.open(io.BytesIO(max(jpegs, key=len))) if jpegs else Image.open(lfp)
+                        else:
+                            im = Image.open(lfp)
+                        im.thumbnail((140, 140))
+                        def _add_card(s=slot, oi=orig_idx, label_nm=nm, pil_im=im):
+                            if not gwin.winfo_exists():
+                                return
+                            tk_im = ImageTk.PhotoImage(pil_im, master=gwin)
+                            gwin._thumbs.append(tk_im)
+                            r, c = divmod(s, 4)
+                            btn = ttk.Button(inner, text=label_nm[:16], image=tk_im, compound="top", command=lambda i=oi: _select_from_gal(i))
+                            btn.grid(row=r, column=c, padx=6, pady=6, sticky="nsew")
+                        self.root.after(0, _add_card)
+                    except Exception:
+                        pass
             threading.Thread(target=worker, daemon=True).start()
 
         def _format_afc_stat(name, remote_fp, stat_dict, extra_lines=None):
