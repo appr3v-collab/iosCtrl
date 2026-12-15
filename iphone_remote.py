@@ -1897,9 +1897,10 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             return True
 
         def search_all_folders():
-            q = search_var.get().strip().lower()
+            raw_q = search_var.get().strip().lower()
+            q = raw_q.replace("*", "").strip()
             tfilter = type_var.get()
-            base_root = (path_var.get() or "/").strip() or "/"
+            base_root = "/" 
             win._list_req_id += 1
             req_id = win._list_req_id
             self.update_status(f"Searching all folders under {base_root} for '{q or '*'}' ({tfilter})...")
@@ -1918,6 +1919,10 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         continue
                     if q and q not in bname.lower() and q not in p_item.lower():
                         continue
+                    if raw_q and "*" in raw_q:
+                        import fnmatch
+                        if not fnmatch.fnmatch(bname.lower(), raw_q):
+                            continue
                     if tfilter != "All Types" and not _matches_type(bname, tfilter):
                         continue
                     matches.append((bname, p_item))
