@@ -791,6 +791,41 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("12.5 s", info_txt)
             win.destroy()
 
+
+    def test_media_browser_batch_download_upload_and_delete(self):
+        from tkinter import ttk
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        def fake_afc(cmd, **kw):
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="a.jpg\nb.jpg\n", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with tempfile.TemporaryDirectory() as td, \
+             patch("iphone_remote.subprocess.run", side_effect=fake_afc) as mock_run, \
+             patch("iphone_remote.filedialog.askdirectory", return_value=td), \
+             patch("iphone_remote.filedialog.askopenfilenames", return_value=[os.path.join(td, "up.txt")]), \
+             patch("iphone_remote.messagebox.askyesno", return_value=True), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            self.root.update()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            top_bar = win.winfo_children()[0]
+            pane = win.winfo_children()[3]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
+            lst.selection_set(0, 1)
+            dl_btn = [b for b in top_bar.winfo_children() if isinstance(b, ttk.Button) and str(b.cget("text")) == "Download"][0]
+            up_btn = [b for b in top_bar.winfo_children() if isinstance(b, ttk.Button) and str(b.cget("text")) == "Upload"][0]
+            del_btn = [b for b in top_bar.winfo_children() if isinstance(b, ttk.Button) and str(b.cget("text")) == "Delete"][0]
+            dl_btn.invoke()
+            up_btn.invoke()
+            del_btn.invoke()
+            cmds = [c[0][0] for c in mock_run.call_args_list]
+            self.assertEqual(sum(1 for c in cmds if "pull" in c), 2)
+            self.assertTrue(any("push" in c for c in cmds))
+            self.assertEqual(sum(1 for c in cmds if "rm" in c), 2)
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

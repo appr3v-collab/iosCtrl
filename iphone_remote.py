@@ -1791,7 +1791,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
         ysb = ttk.Scrollbar(left_f, orient="vertical")
         xsb = ttk.Scrollbar(left_f, orient="horizontal")
-        lst = tk.Listbox(left_f, font=("DejaVu Sans Mono", 10), bg="#141414", fg="#f5f5f5", yscrollcommand=ysb.set, xscrollcommand=xsb.set)
+        lst = tk.Listbox(left_f, selectmode="extended", font=("DejaVu Sans Mono", 10), bg="#141414", fg="#f5f5f5", yscrollcommand=ysb.set, xscrollcommand=xsb.set)
         ysb.config(command=lst.yview)
         xsb.config(command=lst.xview)
         ysb.pack(side="right", fill="y")
@@ -2057,7 +2057,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                             if low.endswith(".dng"):
                                 import io, re
                                 raw_bytes = open(local_fp, "rb").read()
-                                jpegs = re.findall(b"\xff\xd8\xff[\s\S]*?\xff\xd9", raw_bytes)
+                                jpegs = re.findall(rb"\xff\xd8\xff[\s\S]*?\xff\xd9", raw_bytes)
                                 if jpegs:
                                     best_jpg = max(jpegs, key=len)
                                     im = Image.open(io.BytesIO(best_jpg))
@@ -2205,23 +2205,66 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 pull_selected()
 
         def pull_selected():
-            sel = lst.curselection()
-            if not sel or raw_names[sel[0]] == "..":
-                self.update_status("Select a file or folder to download first.")
+            sel = [i for i in lst.curselection() if i < len(raw_names) and raw_names[i] != ".."]
+            if not sel:
+                self.update_status("Select one or more files/folders to download first.")
                 return
-            name = raw_names[sel[0]]
             cur = path_var.get().rstrip("/") or "/"
-            remote_fp = raw_paths[sel[0]] if sel[0] < len(raw_paths) else (f"{cur}/{name}" if cur != "/" else f"/{name}")
-            out_dir = filedialog.askdirectory(title=f"Select Destination Folder for {name}")
+            targets = [(raw_names[i], raw_paths[i] if i < len(raw_paths) else (f"{cur}/{raw_names[i]}" if cur != "/" else f"/{raw_names[i]}")) for i in sel]
+            label = targets[0][0] if len(targets) == 1 else f"{len(targets)} items"
+            out_dir = filedialog.askdirectory(title=f"Select Destination Folder for {label}")
             if not out_dir:
                 return
             def worker():
                 pym, tail = _afc_base()
-                res = subprocess.run(pym + ["pull", remote_fp, out_dir] + tail, capture_output=True, text=True, timeout=60)
-                if res.returncode == 0:
-                    self.update_status(f"Downloaded {name} to {os.path.basename(out_dir)}")
-                else:
-                    self.update_status(f"AFC pull error: {(res.stderr or res.stdout or 'Failed').strip()}")
+                ok_cnt = 0
+                for idx_t, (nm, rfp) in enumerate(targets, 1):
+                    if len(targets) > 1:
+                        self.update_status(f"Downloading {idx_t}/{len(targets)}: {nm}...")
+                    res = subprocess.run(pym + ["pull", rfp, out_dir] + tail, capture_output=True, text=True, timeout=120)
+                    if res.returncode == 0:
+                        ok_cnt += 1
+                self.update_status(f"Downloaded {ok_cnt}/{len(targets)} item(s) to {os.path.basename(out_dir)}")
+            threading.Thread(target=worker, daemon=True).start()
+
+        def upload_files():
+            local_files = filedialog.askopenfilenames(title="Select File(s) to Upload to iPhone")
+            if not local_files:
+                return
+            cur = path_var.get().rstrip("/") or "/"
+            def worker():
+                pym, tail = _afc_base()
+                ok_cnt = 0
+                for idx_u, lfp in enumerate(local_files, 1):
+                    bname = os.path.basename(lfp)
+                    dest_fp = f"{cur}/{bname}" if cur != "/" else f"/{bname}"
+                    self.update_status(f"Uploading {idx_u}/{len(local_files)}: {bname}...")
+                    res = subprocess.run(pym + ["push", lfp, dest_fp] + tail, capture_output=True, text=True, timeout=120)
+                    if res.returncode == 0:
+                        ok_cnt += 1
+                self.update_status(f"Uploaded {ok_cnt}/{len(local_files)} file(s) to {cur}")
+                self.root.after(0, lambda: list_dir(cur))
+            threading.Thread(target=worker, daemon=True).start()
+
+        def delete_selected():
+            sel = [i for i in lst.curselection() if i < len(raw_names) and raw_names[i] != ".."]
+            if not sel:
+                self.update_status("Select one or more items to delete first.")
+                return
+            cur = path_var.get().rstrip("/") or "/"
+            targets = [(raw_names[i], raw_paths[i] if i < len(raw_paths) else (f"{cur}/{raw_names[i]}" if cur != "/" else f"/{raw_names[i]}")) for i in sel]
+            summary = targets[0][0] if len(targets) == 1 else f"{len(targets)} selected items"
+            if not messagebox.askyesno("Confirm iPhone Delete", f"Permanently delete {summary} from iPhone?", parent=win):
+                return
+            def worker():
+                pym, tail = _afc_base()
+                ok_cnt = 0
+                for nm, rfp in targets:
+                    res = subprocess.run(pym + ["rm", rfp] + tail, capture_output=True, text=True, timeout=30)
+                    if res.returncode == 0:
+                        ok_cnt += 1
+                self.update_status(f"Deleted {ok_cnt}/{len(targets)} item(s) on iPhone.")
+                self.root.after(0, lambda: list_dir(cur))
             threading.Thread(target=worker, daemon=True).start()
 
         lst.bind("<<ListboxSelect>>", preview_selected)
@@ -2235,9 +2278,11 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             else:
                 self.update_status("Select a file first so it downloads to preview cache, then click Open File.")
 
-        ttk.Button(top, text="List", width=6, command=list_dir).pack(side="left", padx=2)
-        ttk.Button(top, text="Open File", width=9, command=open_external).pack(side="left", padx=2)
-        ttk.Button(top, text="Download", width=9, command=pull_selected).pack(side="left", padx=2)
+        ttk.Button(top, text="List", width=5, command=list_dir).pack(side="left", padx=2)
+        ttk.Button(top, text="Open", width=6, command=open_external).pack(side="left", padx=2)
+        ttk.Button(top, text="Download", width=8, command=pull_selected).pack(side="left", padx=2)
+        ttk.Button(top, text="Upload", width=7, command=upload_files).pack(side="left", padx=2)
+        ttk.Button(top, text="Delete", width=7, command=delete_selected).pack(side="left", padx=2)
         list_dir("/")
 
     def export_full_audit_bundle(self):
