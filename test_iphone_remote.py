@@ -521,6 +521,17 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("192.168.3.120", cmd)
             self.app.stop_syslog()
 
+
+    def test_wifi_device_rename(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        with patch("iphone_remote.simpledialog.askstring", return_value="Abbas-WiFi-Pro"), \
+             patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="", stderr="")) as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.rename_device_dialog()
+            cmd = mock_run.call_args[0][0]
+            self.assertEqual(cmd[-4:], ["DeviceName", "Abbas-WiFi-Pro", "--mobdev2-host", "192.168.3.120"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

@@ -1025,6 +1025,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             return [pym, "crash", "pull", "--mobdev2-host", ip, args[-1]]
         if tool == "idevicebackup2" and args:
             return [pym, "backup2"] + args + ["--mobdev2-host", ip]
+        if tool == "idevicename" and args:
+            return [pym, "lockdown", "set-value", "DeviceName", args[0], "--mobdev2-host", ip]
         return None
 
     def run_ios_tool(self, tool, args, use_udid=True, callback=None, timeout=12):
