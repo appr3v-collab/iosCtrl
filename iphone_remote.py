@@ -2030,10 +2030,15 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             cur = path_var.get().rstrip("/") or "/"
             if name == "..":
                 list_dir(os.path.dirname(cur) or "/")
-            elif "." in name and not name.startswith("."):
-                pull_selected()
+                return
+            remote_fp = f"{cur}/{name}" if cur != "/" else f"/{name}"
+            # Check AFC stat kind first so folders with dots (or any DCIM subfolder) always open as folders
+            st = _query_afc_stat(remote_fp)
+            kind = str(st.get("st_ifmt", ""))
+            if kind == "S_IFDIR" or ("." not in name) or name.startswith("."):
+                list_dir(remote_fp)
             else:
-                list_dir(f"{cur}/{name}" if cur != "/" else f"/{name}")
+                pull_selected()
 
         def pull_selected():
             sel = lst.curselection()
@@ -2057,6 +2062,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
         lst.bind("<<ListboxSelect>>", preview_selected)
         lst.bind("<Double-Button-1>", on_open)
+        lst.bind("<Return>", on_open)
         def open_external():
             fp = getattr(win, "_last_pulled_fp", None)
             if fp and os.path.exists(fp):
