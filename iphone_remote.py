@@ -1813,7 +1813,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 import re
                 pym, tail = _afc_base()
                 res = subprocess.run([pym, "afc", "ls", cur] + tail, capture_output=True, text=True, timeout=12)
-                ansi_re = re.compile(r"\x1b\[[0-9;]*m")
+                ansi_re = re.compile(chr(27) + r"\[[0-9;]*m")
                 entries = []
                 for ln in (res.stdout or "").splitlines():
                     p_item = ansi_re.sub("", ln).strip()
@@ -1985,6 +1985,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             cur = path_var.get().rstrip("/") or "/"
             if name == "..":
                 list_dir(os.path.dirname(cur) or "/")
+            elif "." in name and not name.startswith("."):
+                pull_selected()
             else:
                 list_dir(f"{cur}/{name}" if cur != "/" else f"/{name}")
 
