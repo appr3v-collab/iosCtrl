@@ -586,6 +586,19 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         else:
             style.theme_use(self.native_theme)
         style.configure("TButton", padding=(4, 4))
+        amber_fg = "#ffb703" if mode == "dark" else "#b45309"
+        style.configure("USBOnly.TButton", padding=(4, 4), foreground=amber_fg)
+        if hasattr(self, "usb_only_buttons"):
+            self.update_usb_only_button_styles()
+
+    def update_usb_only_button_styles(self):
+        is_wifi = IOSCore.is_wifi_ip_target(self.selected_udid.get())
+        target_style = "USBOnly.TButton" if is_wifi else "TButton"
+        for btn in getattr(self, "usb_only_buttons", []):
+            try:
+                btn.configure(style=target_style)
+            except Exception:
+                pass
 
     def toggle_theme(self):
         order = ["dark", "light", "default"] if HAS_SV_TTK else ["default"]
@@ -1053,6 +1066,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     self.device_combo["values"] = udids
                     if self.selected_udid.get() not in udids:
                         self.selected_udid.set(udids[0])
+                    self.update_usb_only_button_styles()
                     self.update_status(f"Connected: {len(udids)} iOS device(s)")
                 else:
                     self.device_combo["values"] = ["No iOS devices found"]

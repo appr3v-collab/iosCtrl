@@ -142,6 +142,27 @@ def build_ui(app):
             m_txt.insert("1.0", f.read())
     m_txt.config(state="disabled")
     apply_user_guide_tooltips(app)
+    app.usb_only_buttons = []
+    usb_only_labels = {
+        "Trust/Pair", "Wi-Fi Sync", "Refresh Screen", "Save PNG", "Record", "Stop Rec",
+        "Ports (iproxy)", "GPS Spoof", "Mount Files", "Unmount", "Processes",
+        "Capture PCAP", "Stop PCAP", "Web Inspect", "Net Cond", "Access / UI",
+        "Launch", "Kill", "Send Push", "App Icon"
+    }
+    def _collect_usb_btns(node):
+        for ch in node.winfo_children():
+            if isinstance(ch, ttk.Button):
+                try:
+                    if str(ch.cget("text")).strip() in usb_only_labels:
+                        app.usb_only_buttons.append(ch)
+                except Exception:
+                    pass
+            _collect_usb_btns(ch)
+    _collect_usb_btns(app.root)
+    if hasattr(app, "device_combo"):
+        app.device_combo.bind("<<ComboboxSelected>>", lambda e: app.update_usb_only_button_styles(), add="+")
+    app.update_usb_only_button_styles()
+
 
 def attach_wifi_sync_controls(app, parent):
     import tkinter as tk

@@ -484,6 +484,19 @@ class TestIOSPhoneController(unittest.TestCase):
         self.assertEqual(self.app.status_history, [])
         win.destroy()
 
+
+    def test_usb_only_button_color_coding(self):
+        self.assertTrue(hasattr(self.app, "usb_only_buttons"))
+        self.assertGreaterEqual(len(self.app.usb_only_buttons), 15)
+
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        self.app.update_usb_only_button_styles()
+        self.assertTrue(all(str(b.cget("style")) == "USBOnly.TButton" for b in self.app.usb_only_buttons))
+
+        self.app.selected_udid.set("00008101-001D71123C2A001E")
+        self.app.update_usb_only_button_styles()
+        self.assertTrue(all(str(b.cget("style")) == "TButton" for b in self.app.usb_only_buttons))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
