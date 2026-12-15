@@ -1756,7 +1756,38 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         top.pack(fill="x", padx=10, pady=(10, 4))
         ttk.Label(top, text="Scope:").pack(side="left", padx=(0, 4))
         loaded_bids = [b for b in getattr(self, "all_apps", []) if not b.startswith("com.apple.")]
-        scope_cb = ttk.Combobox(top, textvariable=container_var, width=26, values=["Media (/var/mobile/Media)"] + loaded_bids[:40])
+        scope_cb = ttk.Combobox(top, textvariable=container_var, width=26, values=["Media (/var/mobile/Media)"] + sorted(loaded_bids))
+        def _populate_scope_apps():
+            pym_base, _ = _afc_base()
+            py_exe = os.path.join(os.path.dirname(pym_base[0]), "python")
+            if not os.path.exists(py_exe):
+                py_exe = sys.executable
+            udid = self.selected_udid.get()
+            is_wifi = IOSCore.is_wifi_ip_target(udid)
+            tgt = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
+            code = "\n".join([
+                "import asyncio, json, sys",
+                "from pymobiledevice3.lockdown import create_using_usbmux, create_using_mobdev2",
+                "from pymobiledevice3.services.installation_proxy import InstallationProxyService",
+                "async def main():",
+                "    ld = await create_using_mobdev2(sys.argv[2]) if sys.argv[1] == 'wifi' else await create_using_usbmux(serial=sys.argv[2] or None)",
+                "    apps = await InstallationProxyService(ld).get_apps(application_type='User')",
+                "    sharing = [b for b, info in apps.items() if info.get('UIFileSharingEnabled')]",
+                "    others = [b for b in apps.keys() if b not in sharing]",
+                "    print(json.dumps(sorted(sharing) + sorted(others)))",
+                "asyncio.run(main())",
+            ])
+            res = subprocess.run([py_exe, "-c", code, "wifi" if is_wifi else "usb", tgt], capture_output=True, text=True, timeout=15)
+            for ln in reversed((res.stdout or "").splitlines()):
+                if ln.strip().startswith("["):
+                    try:
+                        bids = json.loads(ln.strip())
+                        if bids and win.winfo_exists():
+                            self.all_apps = bids
+                            self.root.after(0, lambda b=bids: scope_cb.configure(values=["Media (/var/mobile/Media)"] + b))
+                        break
+                    except Exception:
+                        pass
         scope_cb.pack(side="left", padx=(0, 6))
         ttk.Label(top, text="Path:").pack(side="left", padx=(0, 4))
         ttk.Entry(top, textvariable=path_var).pack(side="left", fill="x", expand=True, padx=4)
@@ -3235,6 +3266,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                                 w.bind("<Leave>", _leave, add="+")
                             _bind_tip()
         _attach_mb_tips()
+        threading.Thread(target=_populate_scope_apps, daemon=True).start()
         list_dir("/")
 
     def export_full_audit_bundle(self):
