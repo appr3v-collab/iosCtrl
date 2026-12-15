@@ -1802,7 +1802,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             low = name.lower()
             if "." not in name:
                 return f"[DIR]  {name}"
-            if low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic")):
+            if low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".dng")):
                 return f"[IMG]  {name}"
             if low.endswith((".mov", ".mp4", ".m4v", ".avi")):
                 return f"[VID]  {name}"
@@ -1925,7 +1925,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             cur = path_var.get().rstrip("/") or "/"
             remote_fp = f"{cur}/{name}" if cur != "/" else f"/{name}"
             low = name.lower()
-            is_img = low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic"))
+            is_img = low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".dng"))
             is_dir_guess = "." not in name
             stat_holder = {}
 
@@ -1966,7 +1966,22 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                                 pillow_heif.register_heif_opener()
                             except Exception:
                                 pass
-                            im = Image.open(local_fp)
+                            if low.endswith(".dng"):
+                                import io, re
+                                raw_bytes = open(local_fp, "rb").read()
+                                jpegs = re.findall(b"\xff\xd8\xff[\s\S]*?\xff\xd9", raw_bytes)
+                                if jpegs:
+                                    best_jpg = max(jpegs, key=len)
+                                    im = Image.open(io.BytesIO(best_jpg))
+                                else:
+                                    try:
+                                        import rawpy
+                                        with rawpy.imread(local_fp) as rp:
+                                            im = Image.fromarray(rp.postprocess())
+                                    except Exception:
+                                        im = Image.open(local_fp)
+                            else:
+                                im = Image.open(local_fp)
                             im.thumbnail((280, 320))
                             tk_im = ImageTk.PhotoImage(im, master=win)
                             win._thumb_img = tk_im
