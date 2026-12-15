@@ -633,7 +633,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
     def update_status(self, message):
         full_msg = str(message or "").strip()
-        if full_msg:
+        if full_msg and not full_msg.startswith("{"):
             if not hasattr(self, "status_history"):
                 self.status_history = []
             ts = time.strftime("%H:%M:%S")
@@ -1132,6 +1132,10 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         threading.Thread(target=gather, daemon=True).start()
         ttk.Button(win, text="Copy Report", command=lambda: (self.root.clipboard_clear(), self.root.clipboard_append(box.get("1.0", "end").strip()), self.update_status("Specs copied to clipboard."))).pack(pady=(0, 10))
     def capture_preview(self, save_path=None):
+        if IOSCore.is_wifi_ip_target(self.selected_udid.get()):
+            self.auto_refresh.set(False)
+            self.update_status("Note: Live Screen Preview requires USB on iOS 17+ (Specs, Apps, Backup & Logs work over Wi-Fi).")
+            return
         if self.is_capturing and not save_path:
             return
         self.is_capturing = True
