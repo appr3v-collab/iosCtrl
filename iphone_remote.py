@@ -1058,7 +1058,15 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
         def gather():
             udid = self.selected_udid.get()
-            service = DeviceSpecService(IOSCore.run_sync, IOSCore.parse_device_info)
+            def _wifi_aware_run(tool, args, udid=None, use_network=True, timeout=8):
+                if IOSCore.is_wifi_ip_target(udid):
+                    ip = udid.split()[0]
+                    pym_cmd = self._pym_cmd_for_wifi_ip(tool, args, ip)
+                    if pym_cmd:
+                        res = subprocess.run(pym_cmd, capture_output=True, text=True, timeout=timeout)
+                        return res.returncode, (res.stdout or res.stderr or "").strip()
+                return IOSCore.run_sync(tool, args, udid=udid, use_network=use_network, timeout=timeout)
+            service = DeviceSpecService(_wifi_aware_run, IOSCore.parse_device_info)
             spec_report = service.collect(udid=udid, use_network=self.use_wifi.get())
             report = service.format_text(spec_report)
             def _update_box():
@@ -1340,7 +1348,9 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         def worker():
             sub = "pkill" if action == "kill" else "launch"
             cmd = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3") if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"), "developer", "dvt", sub, bid]
-            if udid and udid != "No iOS devices found":
+            if IOSCore.is_wifi_ip_target(udid):
+                cmd.extend(["--mobdev2-host", udid.split()[0]])
+            elif udid and udid != "No iOS devices found":
                 cmd.extend(["--udid", udid])
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=12)
             self.update_status(res.stdout.strip() or res.stderr.strip() or f"{action.title()}ed {bid}")
