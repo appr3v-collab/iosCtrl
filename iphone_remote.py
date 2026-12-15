@@ -1975,25 +1975,50 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 self.update_status("No Manifest.db found in selected backup folder.")
                 return
             bwin = tk.Toplevel(win)
-            bwin.title("iOS Backup File & PDF Extractor (Manifest.db)")
-            bwin.geometry("760x440")
-            q_var = tk.StringVar(value=".pdf")
+            bwin.title("iOS Backup Domain & All-Files Explorer (Manifest.db)")
+            bwin.geometry("840x480")
+            q_var = tk.StringVar(value="")
+            dom_var = tk.StringVar(value="All Domains")
             top_b = ttk.Frame(bwin)
             top_b.pack(fill="x", padx=10, pady=(10, 4))
+            ttk.Label(top_b, text="Domain:").pack(side="left", padx=(0, 4))
+            dom_cb = ttk.Combobox(top_b, textvariable=dom_var, width=28, state="readonly", values=["All Domains"])
+            dom_cb.pack(side="left", padx=(0, 6))
             ttk.Label(top_b, text="Filter:").pack(side="left", padx=(0, 4))
-            ttk.Entry(top_b, textvariable=q_var).pack(side="left", fill="x", expand=True, padx=4)
-            blst = tk.Listbox(bwin, selectmode="extended", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#f5f5f5")
-            blst.pack(fill="both", expand=True, padx=10, pady=4)
+            q_ent = ttk.Entry(top_b, textvariable=q_var)
+            q_ent.pack(side="left", fill="x", expand=True, padx=4)
+
+            mid_b = ttk.Frame(bwin)
+            mid_b.pack(fill="both", expand=True, padx=10, pady=4)
+            ysb_b = ttk.Scrollbar(mid_b, orient="vertical")
+            blst = tk.Listbox(mid_b, selectmode="extended", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#f5f5f5", yscrollcommand=ysb_b.set)
+            ysb_b.config(command=blst.yview)
+            ysb_b.pack(side="right", fill="y")
+            blst.pack(side="left", fill="both", expand=True)
             rows_cache = []
 
-            def query_manifest():
+            def load_domains():
+                import sqlite3
+                try:
+                    conn = sqlite3.connect(manifest_fp)
+                    doms = sorted([r[0] for r in conn.execute("SELECT DISTINCT domain FROM Files WHERE flags=1 AND domain IS NOT NULL").fetchall() if r[0]])
+                    conn.close()
+                    dom_cb["values"] = ["All Domains"] + doms
+                except Exception:
+                    pass
+
+            def query_manifest(evt=None):
                 import sqlite3
                 flt = q_var.get().strip().lower()
+                sel_dom = dom_var.get()
                 rows_cache.clear()
                 blst.delete(0, "end")
                 try:
                     conn = sqlite3.connect(manifest_fp)
-                    cur_m = conn.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags=1")
+                    if sel_dom and sel_dom != "All Domains":
+                        cur_m = conn.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags=1 AND domain=?", (sel_dom,))
+                    else:
+                        cur_m = conn.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags=1")
                     for fid, dom, rpath in cur_m.fetchall():
                         if not rpath:
                             continue
@@ -2002,7 +2027,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         rows_cache.append((fid, dom or "", rpath))
                         blst.insert("end", f"[{dom}]  {rpath}")
                     conn.close()
-                    self.update_status(f"Backup Manifest: found {len(rows_cache)} matching file(s).")
+                    self.update_status(f"Backup Manifest ({sel_dom}): {len(rows_cache)} matching file(s).")
                 except Exception as e:
                     self.update_status(f"Backup Manifest error (encrypted backups require decryption first): {e}")
 
@@ -2024,8 +2049,12 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         ok_c += 1
                 self.update_status(f"Extracted {ok_c}/{len(sel)} file(s) from backup to {os.path.basename(out_d)}")
 
-            ttk.Button(top_b, text="Search", width=8, command=query_manifest).pack(side="left", padx=2)
+            q_ent.bind("<Return>", query_manifest)
+            dom_cb.bind("<<ComboboxSelected>>", query_manifest)
+            ttk.Button(top_b, text="Search", width=7, command=query_manifest).pack(side="left", padx=2)
+            ttk.Button(top_b, text="All Files", width=8, command=lambda: (q_var.set(""), dom_var.set("All Domains"), query_manifest())).pack(side="left", padx=2)
             ttk.Button(top_b, text="Extract", width=8, command=extract_selected).pack(side="left", padx=2)
+            load_domains()
             query_manifest()
 
         def open_gallery_view():

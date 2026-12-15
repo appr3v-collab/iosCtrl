@@ -896,6 +896,7 @@ class TestIOSPhoneController(unittest.TestCase):
             conn = sqlite3.connect(os.path.join(udid_dir, "Manifest.db"))
             conn.execute("CREATE TABLE Files (fileID TEXT, domain TEXT, relativePath TEXT, flags INT)")
             conn.execute("INSERT INTO Files VALUES (?, ?, ?, 1)", (fid, "AppDomainGroup-group.com.apple.FileProvider.LocalStorage", "File Provider Storage/Downloads/invoice.pdf"))
+            conn.execute("INSERT INTO Files VALUES ('11223344', 'CameraRollDomain', 'Media/DCIM/100APPLE/IMG_0001.JPG', 1)")
             conn.commit()
             conn.close()
 
@@ -911,11 +912,17 @@ class TestIOSPhoneController(unittest.TestCase):
                 bak_btn.invoke()
                 self.root.update()
                 bwin = [w for w in win.winfo_children() if isinstance(w, tk.Toplevel)][-1]
-                blst = [w for w in bwin.winfo_children() if isinstance(w, tk.Listbox)][0]
+                mid_b = bwin.winfo_children()[1]
+                blst = [w for w in mid_b.winfo_children() if isinstance(w, tk.Listbox)][0]
+                self.assertEqual(blst.size(), 2)
+                top_b = bwin.winfo_children()[0]
+                dom_cb = top_b.winfo_children()[1]
+                dom_cb.set("AppDomainGroup-group.com.apple.FileProvider.LocalStorage")
+                dom_cb.event_generate("<<ComboboxSelected>>")
+                self.root.update()
                 self.assertEqual(blst.size(), 1)
                 self.assertIn("invoice.pdf", blst.get(0))
                 blst.selection_set(0)
-                top_b = bwin.winfo_children()[0]
                 ext_btn = [b for b in top_b.winfo_children() if str(b.cget("text")) == "Extract"][0]
                 ext_btn.invoke()
                 self.assertTrue(os.path.exists(os.path.join(out_d, "invoice.pdf")))
