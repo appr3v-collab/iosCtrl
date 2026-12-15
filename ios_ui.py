@@ -172,7 +172,10 @@ def build_ui(app):
     app.syslog_text = tk.Text(app.tab_logs, wrap="none", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#00ff66", relief="flat", padx=8, pady=8)
     app.syslog_text.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
-    m_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "USER_MANUAL.md")
+    def _get_manual_path():
+        fn = "USER_MANUAL_AR.md" if getattr(app, "ui_lang", "en") == "ar" else "USER_MANUAL.md"
+        fp = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), fn)
+        return fp if os.path.exists(fp) else os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "USER_MANUAL.md")
     m_bar = ttk.Frame(app.tab_man)
     m_bar.pack(fill="x", padx=8, pady=(6, 2))
     ttk.Label(m_bar, text="Search Manual:").pack(side="left", padx=(0, 4))
@@ -199,6 +202,7 @@ def build_ui(app):
     def _render_manual():
         m_txt.config(state="normal")
         m_txt.delete("1.0", "end")
+        m_path = _get_manual_path()
         if os.path.exists(m_path):
             with open(m_path, encoding="utf-8") as f:
                 in_code = False
@@ -247,6 +251,7 @@ def build_ui(app):
     m_ent.bind("<KeyRelease>", _search_manual)
     ttk.Button(m_bar, text="Find", width=6, command=_search_manual).pack(side="left", padx=2)
     ttk.Button(m_bar, text="Reload", width=7, command=_render_manual).pack(side="left", padx=2)
+    app._render_manual = _render_manual
     _render_manual()
 
     app.root.bind("<Control-r>", lambda e: app.refresh_devices())
@@ -344,13 +349,94 @@ AR_TRANSLATIONS = {
     "Search Manual:": "بحث في الدليل:",
     "Find": "بحث",
     "Reload": "إعادة تحميل",
+    "Shortcuts: Ctrl+R Refresh  |  Ctrl+M Media Browser  |  Ctrl+P Screen  |  Ctrl+L Syslog": "الاختصارات: Ctrl+R تحديث  |  Ctrl+M الوسائط  |  Ctrl+P الشاشة  |  Ctrl+L السجل",
+    "Color Guide: Default = USB+Wi-Fi  |  Amber = USB Only  |  Cyan = Tunneld": "دليل الألوان: افتراضي = USB+واي فاي  |  كهرماني = USB فقط  |  سماوي = يتطلب النفق",
+    "Scope:": "النطاق:",
+    "Path:": "المسار:",
+    "List": "عرض",
+    "Open": "فتح",
+    "Download": "تنزيل",
+    "Upload": "رفع",
+    "Delete": "حذف",
+    "Files App": "تطبيق الملفات",
+    "Media Root": "جذر الوسائط",
+    "Backup PDFs": "ملفات PDF الاحتياطية",
+    "Search All:": "بحث شامل:",
+    "Find All": "بحث الكل",
+    "All Apps": "كل التطبيقات",
+    "Gallery": "المعرض",
+    "Filter:": "تصفية:",
+    "Domain:": "النطاق:",
+    "Search": "بحث",
+    "All Files": "كل الملفات",
+    "Extract": "استخراج",
+    "Run Full Backup": "نسخ احتياطي كامل",
+    "Restore Backup": "استعادة نسخة احتياطية",
+    "Enable Encryption": "تفعيل التشفير",
+    "Disable Encryption": "إلغاء التشفير",
+    "Set Location": "تعيين الموقع",
+    "Play GPX": "تشغيل مسار GPX",
+    "Reset Real GPS": "إعادة GPS الحقيقي",
+    "Apply Profile": "تطبيق الملف",
+    "Clear / Normal": "إعادة للوضع الطبيعي",
+    "Refresh Open Tabs": "تحديث التبويبات المفتوحة",
+    "Launch Debug Bridge": "تشغيل جسر التصحيح",
+    "Install .mobileprovision": "تثبيت ملف تعريف",
+    "Audit SSL / MDM": "فحص SSL / MDM",
+    "Remove Selected": "حذف المحدد",
+    "Forward": "تحويل المنفذ",
 }
 
 
-def apply_ui_language(app, lang="en"):
+
+def apply_ui_language(app, lang="en", root_widget=None):
     app.ui_lang = lang
+    is_ar = (lang == "ar")
     if hasattr(app, "lang_btn_var"):
-        app.lang_btn_var.set("English" if lang == "ar" else "العربية")
+        app.lang_btn_var.set("English" if is_ar else "العربية")
+
+    def _mirror_children(container):
+        children = container.winfo_children()
+        # 1. Mirror horizontal pack side (left <-> right)
+        for ch in children:
+            try:
+                if ch.winfo_manager() == "pack":
+                    pi = ch.pack_info()
+                    side = str(pi.get("side", ""))
+                    if not hasattr(ch, "_orig_pack_side"):
+                        ch._orig_pack_side = side
+                    orig_s = ch._orig_pack_side
+                    if orig_s in ("left", "right"):
+                        target_s = ("right" if orig_s == "left" else "left") if is_ar else orig_s
+                        if side != target_s:
+                            ch.pack_configure(side=target_s)
+            except Exception:
+                pass
+
+        # 2. Mirror grid columns horizontally (col -> max_col - col - (colspan - 1))
+        grid_kids = []
+        max_col = 0
+        for ch in children:
+            try:
+                if ch.winfo_manager() == "grid":
+                    gi = ch.grid_info()
+                    c = int(gi.get("column", 0))
+                    cs = int(gi.get("columnspan", 1))
+                    if not hasattr(ch, "_orig_grid_col"):
+                        ch._orig_grid_col = c
+                    orig_c = ch._orig_grid_col
+                    max_col = max(max_col, orig_c + cs - 1)
+                    grid_kids.append((ch, orig_c, cs, int(gi.get("column", 0))))
+            except Exception:
+                pass
+        if max_col > 0:
+            for ch, orig_c, cs, cur_c in grid_kids:
+                target_c = (max_col - orig_c - (cs - 1)) if is_ar else orig_c
+                if cur_c != target_c:
+                    try:
+                        ch.grid_configure(column=target_c)
+                    except Exception:
+                        pass
 
     def _walk(widget):
         if isinstance(widget, ttk.Notebook):
@@ -361,20 +447,47 @@ def apply_ui_language(app, lang="en"):
                     en_map[tab_id] = cur_t
                     widget._en_tabs = en_map
                 base_en = en_map[tab_id]
-                widget.tab(tab_id, text=AR_TRANSLATIONS.get(base_en, base_en) if lang == "ar" else base_en)
+                widget.tab(tab_id, text=AR_TRANSLATIONS.get(base_en, base_en) if is_ar else base_en)
         try:
             cur_txt = str(widget.cget("text"))
             if cur_txt:
                 if not hasattr(widget, "_en_text"):
                     widget._en_text = cur_txt
                 base_en = widget._en_text
-                widget.configure(text=AR_TRANSLATIONS.get(base_en, base_en) if lang == "ar" else base_en)
+                widget.configure(text=AR_TRANSLATIONS.get(base_en, base_en) if is_ar else base_en)
         except Exception:
             pass
+        if isinstance(widget, (ttk.Label, tk.Label, ttk.Entry, tk.Entry, ttk.Combobox)):
+            try:
+                if not hasattr(widget, "_orig_justify"):
+                    widget._orig_justify = str(widget.cget("justify") or "left")
+                widget.configure(justify="right" if is_ar else widget._orig_justify)
+            except Exception:
+                pass
+            if isinstance(widget, (ttk.Label, tk.Label)):
+                try:
+                    if not hasattr(widget, "_orig_anchor"):
+                        widget._orig_anchor = str(widget.cget("anchor") or "w")
+                    if widget._orig_anchor != "center":
+                        widget.configure(anchor="e" if is_ar else widget._orig_anchor)
+                except Exception:
+                    pass
+        if isinstance(widget, tk.Text):
+            try:
+                widget.tag_configure("rtl", justify="right")
+                if is_ar:
+                    widget.tag_add("rtl", "1.0", "end")
+                else:
+                    widget.tag_remove("rtl", "1.0", "end")
+            except Exception:
+                pass
+        _mirror_children(widget)
         for ch in widget.winfo_children():
             _walk(ch)
 
-    _walk(app.root)
+    _walk(root_widget or app.root)
+    if root_widget is None and hasattr(app, "_render_manual"):
+        app._render_manual()
 
 def attach_wifi_sync_controls(app, parent):
     import tkinter as tk
@@ -507,6 +620,7 @@ def attach_device_tools_controls(app, parent):
     app.reboot_btn = ttk.Button(box, text="Reboot Device", command=app.reboot_ios_device)
     app.reboot_btn.pack(side=tk.LEFT)
     return box
+
 
 def apply_user_guide_tooltips(app):
     from iphone_remote import ToolTip

@@ -569,6 +569,9 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.native_theme = ttk.Style().theme_use()
         self.apply_theme(self.theme_mode)
         ios_ui.build_ui(self)
+        self._wrap_toplevel_i18n()
+        self.root.bind("<Map>", self._auto_localize_toplevel, add="+")
+        self.root.bind("<Configure>", self._auto_localize_toplevel, add="+")
 
         self.root.after(200, self.refresh_devices)
         self.root.after(2000, self.poll_telemetry)
@@ -611,6 +614,24 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 btn.configure(style=tun_style)
             except Exception:
                 pass
+
+    def _auto_localize_toplevel(self, event=None):
+        if getattr(self, "ui_lang", "en") == "ar" and isinstance(event.widget, tk.Toplevel):
+            w = event.widget
+            self.root.after_idle(lambda tw=w: tw.winfo_exists() and ios_ui.apply_ui_language(self, "ar", root_widget=tw))
+
+    def _wrap_toplevel_i18n(self):
+        import tkinter as _tk_mod
+        orig_tl = getattr(_tk_mod, "_OrigToplevel", _tk_mod.Toplevel)
+        _tk_mod._OrigToplevel = orig_tl
+        ctrl = self
+        class LocalizedToplevel(orig_tl):
+            def __init__(self_tl, *a, **kw):
+                super().__init__(*a, **kw)
+                if getattr(ctrl, "ui_lang", "en") == "ar":
+                    ctrl.root.after(1, lambda tw=self_tl: tw.winfo_exists() and ios_ui.apply_ui_language(ctrl, "ar", root_widget=tw))
+        _tk_mod.Toplevel = LocalizedToplevel
+        globals()["tk"].Toplevel = LocalizedToplevel
 
     def toggle_language(self):
         nxt = "ar" if getattr(self, "ui_lang", "en") == "en" else "en"

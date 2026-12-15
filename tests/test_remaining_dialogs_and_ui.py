@@ -105,6 +105,14 @@ class TestRemainingDialogsAndUi(unittest.TestCase):
         self.assertEqual(self.app.ui_lang, "ar")
         self.assertEqual(self.app.lang_btn_var.get(), "English")
         self.assertEqual(str(self.app.right_col.cget("text")), "شاشة الآيفون المباشرة")
+        self.app.backup_device_dialog()
+        import time; time.sleep(0.02); self.root.update()
+        bwin = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+        grid_b = bwin.winfo_children()[0]
+        btn0 = grid_b.winfo_children()[0]
+        self.assertEqual(str(btn0.cget("text")), "نسخ احتياطي كامل")
+        self.assertEqual(int(btn0.grid_info()["column"]), 1)
+        bwin.destroy()
         self.app.toggle_language()
         self.assertEqual(self.app.ui_lang, "en")
         self.assertEqual(self.app.lang_btn_var.get(), "العربية")
