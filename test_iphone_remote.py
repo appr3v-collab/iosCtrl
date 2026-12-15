@@ -509,6 +509,18 @@ class TestIOSPhoneController(unittest.TestCase):
         self.app.update_usb_only_button_styles()
         self.assertTrue(all(str(b.cget("style")) == "TButton" for b in self.app.tunnel_req_buttons))
 
+
+    def test_wifi_syslog_live_streaming(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        mock_proc = MagicMock(stdout=iter(["Dec 15 SpringBoard[100]: Wi-Fi log line\n"]))
+        with patch("iphone_remote.subprocess.Popen", return_value=mock_proc) as mock_popen:
+            self.app.start_syslog()
+            cmd = mock_popen.call_args[0][0]
+            self.assertIn("syslog", cmd)
+            self.assertIn("--mobdev2-host", cmd)
+            self.assertIn("192.168.3.120", cmd)
+            self.app.stop_syslog()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

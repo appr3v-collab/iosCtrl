@@ -1598,7 +1598,14 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
     def start_syslog(self):
         if self.syslog_proc:
             return
-        cmd = IOSCore.build_cmd("idevicesyslog", [], udid=self.selected_udid.get(), use_network=self.use_wifi.get())
+        udid = self.selected_udid.get()
+        if IOSCore.is_wifi_ip_target(udid):
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            cmd = [pym, "syslog", "live", "--mobdev2-host", udid.split()[0]]
+        else:
+            cmd = IOSCore.build_cmd("idevicesyslog", [], udid=udid, use_network=self.use_wifi.get())
         try:
             self.syslog_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
             self.update_status("Streaming iOS syslog...")
