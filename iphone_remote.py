@@ -2656,64 +2656,6 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             win.bind("<Motion>", _check_tip_bounds, add="+")
             win.bind("<FocusOut>", lambda e: getattr(win, "_active_tip", None) and win._active_tip.winfo_exists() and win._active_tip.destroy(), add="+")
         _attach_mb_tips()
-        def _attach_mb_tips():
-            tips = {
-                "List": "Refresh and list the contents of the current iPhone directory.",
-                "Open": "Open the last previewed file using your Linux system viewer (xdg-open).",
-                "Download": "Download all selected files or folders from the iPhone (supports Shift/Ctrl multi-select).",
-                "Upload": "Upload one or more files from your PC into the current iPhone folder (afc push).",
-                "Delete": "Permanently delete selected files or folders from the iPhone (afc rm).",
-                "/": "Jump to the root directory (/) of the current Scope.",
-                "/DCIM": "Jump to /DCIM camera roll folders (100APPLE, etc.) containing photos and videos.",
-                "/Downloads": "Jump to /var/mobile/Media/Downloads (iTunes/media downloads).",
-                "/Books": "Jump to /Books (Apple Books synced PDFs and EPUBs).",
-                "/Photos": "Jump to /Photos synced photo albums.",
-                "/Documents": "Jump to /Documents inside a selected app bundle ID Scope.",
-                "Files App": "Switch Scope to Apple Files app (com.apple.DocumentsApp).",
-                "Media Root": "Switch Scope back to standard iOS Media storage (/var/mobile/Media).",
-                "Backup PDFs": "Open a local iPhone backup (Manifest.db) to browse domains and extract Safari/Files PDFs.",
-                "Find All": "Recursively search all folders in the current Scope by filename, wildcard (*.pdf), or file type.",
-                "All Apps": "Recursively search across every installed user app's HouseArrest sandbox at once.",
-                "Gallery": "Open a 4-column visual photo thumbnail contact sheet of images in the current view.",
-            }
-            for bar in (top, qbar, sbar):
-                for child in bar.winfo_children():
-                    label_txt = ""
-                    try:
-                        label_txt = str(child.cget("text"))
-                    except Exception:
-                        pass
-                    tip_msg = tips.get(label_txt)
-                    if not tip_msg and isinstance(child, ttk.Combobox):
-                        w_val = str(child.cget("width"))
-                        if w_val == "26":
-                            tip_msg = "Select Media (/var/mobile/Media) or an installed app bundle ID container."
-                        elif w_val == "11":
-                            tip_msg = "Filter search results by file category (Images, Videos, Audio, Documents, Databases, Archives)."
-                        elif w_val == "13":
-                            tip_msg = "Sort directory items by Folders First, Name A-Z, Name Z-A, or File Type."
-                    elif not tip_msg and isinstance(child, ttk.Entry):
-                        tip_msg = "Enter a path or search query/wildcard (e.g., *.heic, *.mov, *.pdf) and press Enter."
-                    if tip_msg:
-                        if hasattr(ios_ui, "attach_tooltip"):
-                            ios_ui.attach_tooltip(child, tip_msg)
-                        else:
-                            def _bind_tip(w=child, msg=tip_msg):
-                                def _enter(e):
-                                    tw = tk.Toplevel(w)
-                                    tw.wm_overrideredirect(True)
-                                    tw.wm_geometry(f"+{e.x_root + 12}+{e.y_root + 14}")
-                                    tk.Label(tw, text=msg, bg="#222222", fg="#f8f9fa", relief="solid", borderwidth=1, padx=6, pady=3, font=("DejaVu Sans", 8)).pack()
-                                    w._mb_tip_win = tw
-                                def _leave(e):
-                                    tw = getattr(w, "_mb_tip_win", None)
-                                    if tw and tw.winfo_exists():
-                                        tw.destroy()
-                                    w._mb_tip_win = None
-                                w.bind("<Enter>", _enter, add="+")
-                                w.bind("<Leave>", _leave, add="+")
-                            _bind_tip()
-        _attach_mb_tips()
         threading.Thread(target=_populate_scope_apps, daemon=True).start()
         list_dir("/")
 
