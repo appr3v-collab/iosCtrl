@@ -44,7 +44,14 @@ class IOSCore:
         if udid and udid != "No iOS devices found":
             cmd.extend(["-u", udid])
         if use_network and tool in ("ideviceinfo", "idevicesyslog", "idevicediagnostics", "ideviceinstaller", "idevicescreenshot"):
-            cmd.append("-n")
+            usb_udids = []
+            try:
+                r = subprocess.run(["idevice_id", "-l"], capture_output=True, text=True, timeout=2)
+                usb_udids = IOSCore.parse_udids(r.stdout)
+            except Exception:
+                pass
+            if not udid or udid not in usb_udids:
+                cmd.append("-n")
         cmd.extend(args)
         return cmd
 
