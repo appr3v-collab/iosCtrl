@@ -1006,7 +1006,9 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     else:
                         self.update_status(f"Error: {out}")
                 else:
-                    self.update_status(out if out else f"OK: {tool} {' '.join(args)}")
+                    if not callback:
+                        clean_out = out.splitlines()[0] if (out and not out.lstrip().startswith(("{", "["))) else ""
+                        self.update_status(clean_out or f"OK: {tool} {' '.join(args)}")
                 if callback:
                     self.root.after(0, lambda o=out, rc=res.returncode: callback(o, rc))
             except FileNotFoundError:
