@@ -1748,17 +1748,27 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         win.title("iOS Universal Media & File Browser (AFC)")
         win.geometry("820x480")
         path_var = tk.StringVar(value="/")
+        container_var = tk.StringVar(value="Media (/var/mobile/Media)")
         win._thumb_img = None
 
         top = ttk.Frame(win)
         top.pack(fill="x", padx=10, pady=(10, 4))
+        ttk.Label(top, text="Scope:").pack(side="left", padx=(0, 4))
+        scope_cb = ttk.Combobox(top, textvariable=container_var, width=26, values=[
+            "Media (/var/mobile/Media)",
+            "com.apple.DocumentsApp",
+            "com.apple.mobilesafari",
+        ])
+        scope_cb.pack(side="left", padx=(0, 6))
         ttk.Label(top, text="Path:").pack(side="left", padx=(0, 4))
         ttk.Entry(top, textvariable=path_var).pack(side="left", fill="x", expand=True, padx=4)
 
         qbar = ttk.Frame(win)
         qbar.pack(fill="x", padx=10, pady=(0, 4))
-        for qpath in ("/", "/DCIM", "/Downloads", "/Recordings", "/Books", "/PhotoData"):
-            ttk.Button(qbar, text=qpath, width=11, command=lambda qp=qpath: list_dir(qp)).pack(side="left", padx=2)
+        for qpath in ("/", "/DCIM", "/Downloads", "/Recordings", "/Books", "/Documents"):
+            ttk.Button(qbar, text=qpath, width=10, command=lambda qp=qpath: list_dir(qp)).pack(side="left", padx=2)
+        ttk.Button(qbar, text="Files App", width=10, command=lambda: (container_var.set("com.apple.DocumentsApp"), list_dir("/"))).pack(side="left", padx=2)
+        ttk.Button(qbar, text="Media Root", width=10, command=lambda: (container_var.set("Media (/var/mobile/Media)"), list_dir("/"))).pack(side="left", padx=2)
 
         pane = ttk.PanedWindow(win, orient="horizontal")
         pane.pack(fill="both", expand=True, padx=10, pady=4)
@@ -1786,7 +1796,10 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
             udid = self.selected_udid.get()
             tail = ["--mobdev2-host", udid.split()[0]] if IOSCore.is_wifi_ip_target(udid) else (["--udid", udid] if (udid and udid != "No iOS devices found") else [])
-            return pym, tail
+            scope = (container_var.get() or "").strip()
+            if scope and not scope.startswith("Media"):
+                return [pym, "apps", "afc", scope], tail
+            return [pym, "afc"], tail
 
         def _tag_entry(name):
             low = name.lower()
@@ -1812,7 +1825,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             def worker():
                 import re
                 pym, tail = _afc_base()
-                res = subprocess.run([pym, "afc", "ls", cur] + tail, capture_output=True, text=True, timeout=12)
+                res = subprocess.run(pym + ["ls", cur] + tail, capture_output=True, text=True, timeout=12)
                 ansi_re = re.compile(chr(27) + r"\[[0-9;]*m")
                 entries = []
                 for ln in (res.stdout or "").splitlines():
@@ -1858,7 +1871,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
         def _query_afc_stat(remote_fp):
             pym, _ = _afc_base()
-            py_exe = os.path.join(os.path.dirname(pym), "python")
+            py_exe = os.path.join(os.path.dirname(pym[0]), "python")
             if not os.path.exists(py_exe):
                 py_exe = sys.executable
             udid = self.selected_udid.get()
@@ -1930,7 +1943,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             def worker():
                 pym, tail = _afc_base()
                 tmp_dir = tempfile.mkdtemp(prefix="ios_afc_prev_")
-                res = subprocess.run([pym, "afc", "pull", remote_fp, tmp_dir] + tail, capture_output=True, text=True, timeout=15)
+                res = subprocess.run(pym + ["pull", remote_fp, tmp_dir] + tail, capture_output=True, text=True, timeout=15)
                 local_fp = os.path.join(tmp_dir, os.path.basename(name))
                 def _render():
                     if not win.winfo_exists():
@@ -2003,7 +2016,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 return
             def worker():
                 pym, tail = _afc_base()
-                res = subprocess.run([pym, "afc", "pull", remote_fp, out_dir] + tail, capture_output=True, text=True, timeout=60)
+                res = subprocess.run(pym + ["pull", remote_fp, out_dir] + tail, capture_output=True, text=True, timeout=60)
                 if res.returncode == 0:
                     self.update_status(f"Downloaded {name} to {os.path.basename(out_dir)}")
                 else:
