@@ -596,20 +596,34 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
     def start_tunneld(self):
         if IOSCore.is_tunneld_running():
+            self.refresh_tunnel_badge()
             self.update_status("RemoteXPC tunneld is already running (127.0.0.1:49151).")
             return
         pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
         if not os.path.exists(pym):
             pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
-        self.update_status("Requesting authorization to start RemoteXPC tunneld...")
+        self.update_status("Starting RemoteXPC tunneld (enter password if prompted)...")
         def worker():
             try:
-                subprocess.Popen(["pkexec", pym, "remote", "tunneld"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                time.sleep(1.5)
-                if IOSCore.is_tunneld_running():
-                    self.update_status("RemoteXPC tunneld started on 127.0.0.1:49151.")
-                else:
-                    self.update_status("Tunneld launched (complete Polkit prompt if shown).")
+                proc = subprocess.Popen(["pkexec", pym, "remote", "tunneld"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                time.sleep(1.8)
+                if proc.poll() is not None and not IOSCore.is_tunneld_running():
+                    err = (proc.stderr.read() if proc.stderr else "").strip()
+                    for term in ("x-terminal-emulator", "xfce4-terminal", "gnome-terminal", "xterm"):
+                        if shutil.which(term):
+                            subprocess.Popen([term, "-e", f"sudo {pym} remote tunneld"])
+                            time.sleep(2.5)
+                            break
+                    else:
+                        self.update_status(f"Tunnel error: {err or 'Polkit agent unavailable'}")
+                        return
+                for _ in range(6):
+                    if IOSCore.is_tunneld_running():
+                        self.root.after(0, self.refresh_tunnel_badge)
+                        self.update_status("RemoteXPC tunneld active on 127.0.0.1:49151.")
+                        return
+                    time.sleep(0.5)
+                self.update_status("Tunneld launched — complete password prompt to activate.")
             except FileNotFoundError:
                 self.update_status("Error: pkexec not found in PATH.")
             except Exception as e:
@@ -1687,20 +1701,34 @@ if __name__ == "__main__":
 
     def start_tunneld(self):
         if IOSCore.is_tunneld_running():
+            self.refresh_tunnel_badge()
             self.update_status("RemoteXPC tunneld is already running (127.0.0.1:49151).")
             return
         pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
         if not os.path.exists(pym):
             pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
-        self.update_status("Requesting authorization to start RemoteXPC tunneld...")
+        self.update_status("Starting RemoteXPC tunneld (enter password if prompted)...")
         def worker():
             try:
-                subprocess.Popen(["pkexec", pym, "remote", "tunneld"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                time.sleep(1.5)
-                if IOSCore.is_tunneld_running():
-                    self.update_status("RemoteXPC tunneld started on 127.0.0.1:49151.")
-                else:
-                    self.update_status("Tunneld launched (complete Polkit prompt if shown).")
+                proc = subprocess.Popen(["pkexec", pym, "remote", "tunneld"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                time.sleep(1.8)
+                if proc.poll() is not None and not IOSCore.is_tunneld_running():
+                    err = (proc.stderr.read() if proc.stderr else "").strip()
+                    for term in ("x-terminal-emulator", "xfce4-terminal", "gnome-terminal", "xterm"):
+                        if shutil.which(term):
+                            subprocess.Popen([term, "-e", f"sudo {pym} remote tunneld"])
+                            time.sleep(2.5)
+                            break
+                    else:
+                        self.update_status(f"Tunnel error: {err or 'Polkit agent unavailable'}")
+                        return
+                for _ in range(6):
+                    if IOSCore.is_tunneld_running():
+                        self.root.after(0, self.refresh_tunnel_badge)
+                        self.update_status("RemoteXPC tunneld active on 127.0.0.1:49151.")
+                        return
+                    time.sleep(0.5)
+                self.update_status("Tunneld launched — complete password prompt to activate.")
             except FileNotFoundError:
                 self.update_status("Error: pkexec not found in PATH.")
             except Exception as e:
