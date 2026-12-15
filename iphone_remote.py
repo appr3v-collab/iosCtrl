@@ -978,6 +978,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             if len(args) >= 2 and args[0] == "uninstall":
                 return [pym, "apps", "uninstall", "--mobdev2-host", ip, args[1]]
         if tool == "idevicediagnostics" and args:
+            if args[0] == "diagnostics":
+                return [pym, "diagnostics", "battery", "single", "--mobdev2-host", ip]
             return [pym, "diagnostics", args[0], "--mobdev2-host", ip]
         if tool == "idevicescreenshot" and args:
             return [pym, "developer", "dvt", "screenshot", "--mobdev2-host", ip, args[-1]]
@@ -1067,6 +1069,15 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 parsed = IOSCore.parse_battery_telemetry(out)
                 if parsed:
                     self.telemetry_var.set(parsed)
+                    if "--°C" in parsed:
+                        def on_temp(tout, trc):
+                            tinfo = IOSCore.parse_device_info(tout)
+                            traw = str(tinfo.get("Temperature", "")).strip()
+                            if traw.isdigit():
+                                tv = int(traw)
+                                cel = tv / 100.0 if tv > 1000 else tv / 10.0
+                                self.telemetry_var.set(parsed.replace("--°C", f"{cel:.1f}°C"))
+                        self.run_ios_tool("idevicediagnostics", ["diagnostics", "GasGauge"], callback=on_temp, timeout=6)
             self.run_ios_tool("ideviceinfo", ["-q", "com.apple.mobile.battery"], callback=on_bat, timeout=5)
         self.after_ids.append(self.root.after(20000, self.poll_telemetry))
 
