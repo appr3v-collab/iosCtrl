@@ -120,8 +120,17 @@ def build_ui(app):
 
     bot = ttk.Frame(app.root)
     bot.pack(side="bottom", fill="x", padx=8, pady=(2, 6))
-    app.status_label = ttk.Label(bot, text="Ready", relief="sunken", anchor="w", padding=(6, 2))
+    app.status_label = ttk.Label(bot, text="Ready", relief="sunken", anchor="w", padding=(6, 2), cursor="hand2")
     app.status_label.pack(side="left", fill="x", expand=True)
+    def _copy_status(evt=None):
+        txt = str(app.status_label.cget("text"))
+        if txt and not txt.startswith("Copied: "):
+            app.root.clipboard_clear()
+            app.root.clipboard_append(txt)
+            app.root.update_idletasks()
+            app.status_label.config(text=f"Copied: {txt[:90]}")
+    app.status_label.bind("<Button-1>", _copy_status)
+    app.status_label.bind("<Button-3>", _copy_status)
 
     m_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "USER_MANUAL.md")
     m_txt = tk.Text(app.tab_man, wrap="word", font=("DejaVu Sans Mono", 10), bg="#1e1e1e", fg="#f5f5f5", padx=10, pady=10)
@@ -320,7 +329,7 @@ def apply_user_guide_tooltips(app):
         (getattr(app, "screen_lbl", None), "Live iPhone screen preview (drag any .ipa file onto window to install)."),
         (getattr(app, "diag_out", None), "Diagnostic output console for specs, MDM audit, battery health, and CLI commands."),
         (getattr(app, "syslog_text", None), "Real-time iOS syslog output stream (filtered by keyword)."),
-        (getattr(app, "status_label", None), "Status bar: Green = Ready/OK, Amber = Busy, Red = Error."),
+        (getattr(app, "status_label", None), "Status bar (Click to copy full message to clipboard): Green = Ready/OK, Amber = Busy, Red = Error."),
         (getattr(app, "tunnel_badge_lbl", None), "Live status of iOS 17+ RemoteXPC tunneld (127.0.0.1:49151)."),
     ]
     for w, tip_txt in widget_tips:

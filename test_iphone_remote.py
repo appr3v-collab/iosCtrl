@@ -461,6 +461,13 @@ class TestIOSPhoneController(unittest.TestCase):
         self.assertEqual(parsed["DeviceName"], "Abbas WiFi iPhone")
         self.assertEqual(parsed["ProductVersion"], "18.2")
 
+
+    def test_status_bar_click_to_copy(self):
+        self.app.update_status("Error: Sample full diagnostic error message")
+        self.root.update()
+        self.app.status_label.event_generate("<Button-1>")
+        self.assertEqual(self.root.clipboard_get(), "Error: Sample full diagnostic error message")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
