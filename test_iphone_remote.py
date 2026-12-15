@@ -566,7 +566,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.media_browser_dialog()
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
-            pane = win.winfo_children()[2]
+            pane = win.winfo_children()[3]
             lst = pane.winfo_children()[0].winfo_children()[0]
             items = list(lst.get(0, "end"))
             self.assertIn("[DIR]  DCIM", items)
@@ -616,7 +616,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.media_browser_dialog()
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
-            pane = win.winfo_children()[2]
+            pane = win.winfo_children()[3]
             lst = pane.winfo_children()[0].winfo_children()[0]
             thumb_lbl = pane.winfo_children()[1].winfo_children()[0]
             items = list(lst.get(0, "end"))
@@ -665,7 +665,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.media_browser_dialog()
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
-            pane = win.winfo_children()[2]
+            pane = win.winfo_children()[3]
             lst = pane.winfo_children()[0].winfo_children()[0]
             items = list(lst.get(0, "end"))
             lst.selection_set(items.index("[IMG]  IMG_0854.HEIC"))
@@ -700,7 +700,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.app.media_browser_dialog()
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
-            pane = win.winfo_children()[2]
+            pane = win.winfo_children()[3]
             lst = pane.winfo_children()[0].winfo_children()[0]
             items = list(lst.get(0, "end"))
             lst.selection_set(items.index("[IMG]  IMG_0900.DNG"))
@@ -708,6 +708,45 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update_idletasks()
             self.root.update()
             self.assertIsNotNone(win._thumb_img)
+            win.destroy()
+
+
+    def test_media_browser_recursive_search_and_type_filter(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        def fake_afc(cmd, **kw):
+            if "ls" in cmd and "-r" in cmd:
+                return MagicMock(
+                    returncode=0,
+                    stdout="/DCIM/100APPLE/IMG_0854.HEIC\n/Downloads/downloads.28.sqlitedb\n/Books/guide.pdf\n",
+                    stderr="",
+                )
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="DCIM\nDownloads\nBooks\n", stderr="")
+            return MagicMock(returncode=0, stdout="{}", stderr="")
+
+        with patch("iphone_remote.subprocess.run", side_effect=fake_afc), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            self.root.update()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            sbar = win.winfo_children()[2]
+            pane = win.winfo_children()[3]
+            lst = pane.winfo_children()[0].winfo_children()[0]
+
+            # Filter by Images across all folders
+            s_ent = sbar.winfo_children()[1]
+            t_cb = sbar.winfo_children()[2]
+            find_btn = sbar.winfo_children()[3]
+            s_ent.insert(0, "0854")
+            t_cb.set("Images")
+            find_btn.invoke()
+            self.root.update_idletasks()
+            self.root.update()
+            items = list(lst.get(0, "end"))
+            self.assertEqual(len(items), 1)
+            self.assertIn("IMG_0854.HEIC", items[0])
+            self.assertIn("/DCIM/100APPLE", items[0])
             win.destroy()
 
 if __name__ == "__main__":

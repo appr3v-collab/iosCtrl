@@ -1767,6 +1767,19 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ttk.Button(qbar, text="Files App", width=10, command=lambda: (container_var.set("com.apple.DocumentsApp"), list_dir("/"))).pack(side="left", padx=2)
         ttk.Button(qbar, text="Media Root", width=10, command=lambda: (container_var.set("Media (/var/mobile/Media)"), list_dir("/"))).pack(side="left", padx=2)
 
+        sbar = ttk.Frame(win)
+        sbar.pack(fill="x", padx=10, pady=(0, 6))
+        search_var = tk.StringVar()
+        type_var = tk.StringVar(value="All Types")
+        ttk.Label(sbar, text="Search All:").pack(side="left", padx=(0, 4))
+        s_ent = ttk.Entry(sbar, textvariable=search_var)
+        s_ent.pack(side="left", fill="x", expand=True, padx=4)
+        ttk.Combobox(sbar, textvariable=type_var, width=13, state="readonly", values=[
+            "All Types", "Images", "Videos", "Audio", "Documents", "Databases", "Archives"
+        ]).pack(side="left", padx=4)
+        ttk.Button(sbar, text="Find All", width=9, command=lambda: search_all_folders()).pack(side="left", padx=2)
+        s_ent.bind("<Return>", lambda e: search_all_folders())
+
         pane = ttk.PanedWindow(win, orient="horizontal")
         pane.pack(fill="both", expand=True, padx=10, pady=4)
 
@@ -1786,6 +1799,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         info_box.insert("1.0", "File Info: Select any item to inspect size & timestamps.")
 
         raw_names = []
+        raw_paths = []
 
         def _afc_base():
             pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
@@ -1844,12 +1858,15 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     if not win.winfo_exists() or req_id != win._list_req_id:
                         return
                     raw_names.clear()
+                    raw_paths.clear()
                     lst.delete(0, "end")
                     if cur != "/":
                         raw_names.append("..")
+                        raw_paths.append(os.path.dirname(cur) or "/")
                         lst.insert("end", "..")
                     for e in sorted(entries, key=lambda x: ("." in x, x.lower())):
                         raw_names.append(e)
+                        raw_paths.append(f"{cur}/{e}" if cur != "/" else f"/{e}")
                         lst.insert("end", _tag_entry(e))
                     if res.returncode != 0 and not entries:
                         lines_err = [l for l in (res.stderr or res.stdout or "").splitlines() if "Run again with -v" not in l and l.strip()]
@@ -1861,6 +1878,61 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         else:
                             self.update_status(f"AFC listed {len(entries)} item(s) in {cur}")
                 self.root.after(0, _fill)
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _matches_type(fname, tfilter):
+            low = fname.lower()
+            if tfilter == "Images":
+                return low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".dng"))
+            if tfilter == "Videos":
+                return low.endswith((".mov", ".mp4", ".m4v", ".avi"))
+            if tfilter == "Audio":
+                return low.endswith((".mp3", ".m4a", ".wav", ".aac"))
+            if tfilter == "Documents":
+                return low.endswith((".txt", ".json", ".plist", ".xml", ".log", ".csv", ".md", ".pdf", ".doc", ".docx", ".xls", ".xlsx"))
+            if tfilter == "Databases":
+                return low.endswith((".sqlite", ".sqlite3", ".sqlitedb", ".db"))
+            if tfilter == "Archives":
+                return low.endswith((".zip", ".ipa", ".tar", ".gz"))
+            return True
+
+        def search_all_folders():
+            q = search_var.get().strip().lower()
+            tfilter = type_var.get()
+            base_root = (path_var.get() or "/").strip() or "/"
+            win._list_req_id += 1
+            req_id = win._list_req_id
+            self.update_status(f"Searching all folders under {base_root} for '{q or '*'}' ({tfilter})...")
+            def worker():
+                import re
+                pym, tail = _afc_base()
+                res = subprocess.run(pym + ["ls", "-r", base_root] + tail, capture_output=True, text=True, timeout=30)
+                ansi_re = re.compile(chr(27) + r"\[[0-9;]*m")
+                matches = []
+                for ln in (res.stdout or "").splitlines():
+                    p_item = ansi_re.sub("", ln).strip()
+                    if not p_item or p_item in (".", ".."):
+                        continue
+                    bname = os.path.basename(p_item.rstrip("/"))
+                    if not bname:
+                        continue
+                    if q and q not in bname.lower() and q not in p_item.lower():
+                        continue
+                    if tfilter != "All Types" and not _matches_type(bname, tfilter):
+                        continue
+                    matches.append((bname, p_item))
+                def _fill_search():
+                    if not win.winfo_exists() or req_id != win._list_req_id:
+                        return
+                    raw_names.clear()
+                    raw_paths.clear()
+                    lst.delete(0, "end")
+                    for bname, full_p in matches[:1500]:
+                        raw_names.append(bname)
+                        raw_paths.append(full_p)
+                        lst.insert("end", f"{_tag_entry(bname)}  ({os.path.dirname(full_p)})")
+                    self.update_status(f"Found {len(matches)} matching item(s) across all folders.")
+                self.root.after(0, _fill_search)
             threading.Thread(target=worker, daemon=True).start()
 
         def _format_afc_stat(name, remote_fp, stat_dict, extra_lines=None):
@@ -1927,7 +1999,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             if name == "..":
                 return
             cur = path_var.get().rstrip("/") or "/"
-            remote_fp = f"{cur}/{name}" if cur != "/" else f"/{name}"
+            remote_fp = raw_paths[sel[0]] if sel[0] < len(raw_paths) else (f"{cur}/{name}" if cur != "/" else f"/{name}")
             low = name.lower()
             is_img = low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".dng"))
             is_dir_guess = "." not in name
@@ -2073,7 +2145,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 return
             name = raw_names[sel[0]]
             cur = path_var.get().rstrip("/") or "/"
-            remote_fp = f"{cur}/{name}" if cur != "/" else f"/{name}"
+            remote_fp = raw_paths[sel[0]] if sel[0] < len(raw_paths) else (f"{cur}/{name}" if cur != "/" else f"/{name}")
             out_dir = filedialog.askdirectory(title=f"Select Destination Folder for {name}")
             if not out_dir:
                 return
