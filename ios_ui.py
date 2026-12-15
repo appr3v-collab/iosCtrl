@@ -131,6 +131,7 @@ def build_ui(app):
             app.status_label.config(text=f"Copied: {txt[:90]}")
     app.status_label.bind("<Button-1>", _copy_status)
     app.status_label.bind("<Button-3>", _copy_status)
+    ttk.Button(bot, text="History", width=8, command=app.status_history_dialog).pack(side="right", padx=(4, 0))
 
     m_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "USER_MANUAL.md")
     m_txt = tk.Text(app.tab_man, wrap="word", font=("DejaVu Sans Mono", 10), bg="#1e1e1e", fg="#f5f5f5", padx=10, pady=10)
@@ -322,6 +323,7 @@ def apply_user_guide_tooltips(app):
         "Start": "Start streaming real-time iOS system logs (idevicesyslog).",
         "Stop": "Stop the active iOS syslog stream.",
         "Clear": "Clear all text from the iOS syslog viewer.",
+        "History": "View complete untruncated timestamped history of all status and error messages.",
     }
     widget_tips = [
         (getattr(app, "device_combo", None), "Select target iOS device UDID (or No iOS devices found)."),

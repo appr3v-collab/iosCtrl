@@ -468,6 +468,22 @@ class TestIOSPhoneController(unittest.TestCase):
         self.app.status_label.event_generate("<Button-1>")
         self.assertEqual(self.root.clipboard_get(), "Error: Sample full diagnostic error message")
 
+
+    def test_status_history_log_and_dialog(self):
+        long_err = "Error: " + ("X" * 140) + "_END_MARKER"
+        self.app.update_status(long_err)
+        self.assertTrue(any("_END_MARKER" in entry for entry in self.app.status_history))
+
+        self.app.status_history_dialog()
+        win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+        bar = win.winfo_children()[1]
+        copy_btn, clear_btn, _ = bar.winfo_children()
+        copy_btn.invoke()
+        self.assertIn("_END_MARKER", self.root.clipboard_get())
+        clear_btn.invoke()
+        self.assertEqual(self.app.status_history, [])
+        win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

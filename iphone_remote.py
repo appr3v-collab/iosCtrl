@@ -559,6 +559,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.webinspector_proc = None
         self.rec_proc = None
         self.gpx_proc = None
+        self.status_history = []
         self.rec_file = None
         self.pcap_file = None
         self.iproxy_procs = []
@@ -631,8 +632,16 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         threading.Thread(target=worker, daemon=True).start()
 
     def update_status(self, message):
-        msg = message[:95]
-        low = msg.lower()
+        full_msg = str(message or "").strip()
+        if full_msg:
+            if not hasattr(self, "status_history"):
+                self.status_history = []
+            ts = time.strftime("%H:%M:%S")
+            self.status_history.append(f"[{ts}] {full_msg}")
+            if len(self.status_history) > 500:
+                self.status_history = self.status_history[-500:]
+        msg = full_msg[:95]
+        low = full_msg.lower()
         if any(k in low for k in ("error", "failed", "not found", "invalid", "locked", "denied")):
             fg = "#ff6b6b"
         elif any(k in low for k in ("capturing", "installing", "pulling", "scanning", "forwarding", "restarting")):
@@ -640,6 +649,34 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         else:
             fg = "#51cf66"
         self.root.after(0, lambda: self.status_label.config(text=msg, foreground=fg))
+
+    def status_history_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("Status & Error Message History")
+        win.geometry("680x360")
+        box = tk.Text(win, wrap="word", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#f5f5f5", padx=10, pady=10)
+        box.pack(fill="both", expand=True, padx=10, pady=(10, 6))
+        entries = getattr(self, "status_history", [])
+        box.insert("1.0", "\n".join(entries) if entries else "(No status messages recorded yet)")
+        box.see("end")
+
+        def copy_all():
+            content = box.get("1.0", "end").strip()
+            self.root.clipboard_clear()
+            self.root.clipboard_append(content)
+            self.root.update_idletasks()
+            self.update_status(f"Copied {len(entries)} status history entries to clipboard.")
+
+        def clear_hist():
+            self.status_history.clear()
+            box.delete("1.0", "end")
+            box.insert("1.0", "(History cleared)")
+
+        bar = ttk.Frame(win)
+        bar.pack(fill="x", padx=10, pady=(0, 10))
+        ttk.Button(bar, text="Copy All", command=copy_all).pack(side="left", padx=2)
+        ttk.Button(bar, text="Clear History", command=clear_hist).pack(side="left", padx=4)
+        ttk.Button(bar, text="Close", command=win.destroy).pack(side="right", padx=2)
 
     def mount_ios_files(self):
         mnt = os.path.expanduser("~/ios_mount")
