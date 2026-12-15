@@ -610,8 +610,24 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
     def start_tunneld(self):
         if IOSCore.is_tunneld_running():
-            self.refresh_tunnel_badge()
-            self.update_status("RemoteXPC tunneld is already running (127.0.0.1:49151).")
+            self.update_status("Stopping RemoteXPC tunneld...")
+            def stop_worker():
+                try:
+                    proc = subprocess.Popen(["pkexec", "pkill", "-f", "remote tunneld"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    proc.wait(timeout=8)
+                except Exception:
+                    for term in ("x-terminal-emulator", "xfce4-terminal", "gnome-terminal", "xterm"):
+                        if shutil.which(term):
+                            subprocess.Popen([term, "-e", "sudo pkill -f 'remote tunneld'"])
+                            break
+                for _ in range(10):
+                    if not IOSCore.is_tunneld_running():
+                        self.root.after(0, self.refresh_tunnel_badge)
+                        self.update_status("RemoteXPC tunneld stopped (Tunnel: OFF).")
+                        return
+                    time.sleep(0.4)
+                self.root.after(0, self.refresh_tunnel_badge)
+            threading.Thread(target=stop_worker, daemon=True).start()
             return
         pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
         if not os.path.exists(pym):

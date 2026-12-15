@@ -304,7 +304,7 @@ def apply_user_guide_tooltips(app):
         "Wi-Fi (-n)": "Include wireless-paired iOS devices on the local network (-n).",
         "Trust/Pair": "Initiate USB pairing handshake (unlock iPhone and tap Trust).",
         "Specs": "Inspect device model, iOS version, UDID, serial, CPU, and storage.",
-        "Tunnel": "Check 127.0.0.1:49151 and start RemoteXPC tunneld via pkexec (required for iOS 17+).",
+        "Tunnel": "Toggle iOS 17+ RemoteXPC tunneld ON or OFF (127.0.0.1:49151).",
         "Wi-Fi Sync": "Enable wireless pairing over USB (idevicepair wifi on) for cable-free access.",
         "Rename": "Change the iPhone display name via idevicename.",
         "Theme": "Cycle UI theme: Dark -> Light -> Default (saved to ~/.ios_remote_cfg.json).",
