@@ -549,8 +549,8 @@ class TestIOSPhoneController(unittest.TestCase):
     def test_wireless_afc_media_browser(self):
         self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
         def fake_afc(cmd, **kw):
-            if "-c" in cmd and "listdir" in cmd[2]:
-                return MagicMock(returncode=0, stdout='["DCIM", "IMG_0001.JPG", "notes.txt", "archive.zip"]', stderr="")
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="DCIM\nIMG_0001.JPG\nnotes.txt\narchive.zip\n", stderr="")
             if "-c" in cmd and "stat" in cmd[2]:
                 return MagicMock(returncode=0, stdout='{"st_size": "204800", "st_ifmt": "S_IFREG", "st_birthtime": "2026-12-15 10:00:00", "st_mtime": "2026-12-15 10:05:00", "st_blocks": "400"}', stderr="")
             if "pull" in cmd:

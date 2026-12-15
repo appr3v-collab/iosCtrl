@@ -1810,55 +1810,18 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 cur = cur.rstrip("/")
             path_var.set(cur)
             def worker():
+                import re
                 pym, tail = _afc_base()
-                py_exe = os.path.join(os.path.dirname(pym), "python")
-                if not os.path.exists(py_exe):
-                    py_exe = sys.executable
-                udid = self.selected_udid.get()
-                is_wifi = IOSCore.is_wifi_ip_target(udid)
-                tgt = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
-                code = "\n".join([
-                    "import asyncio, inspect, json, sys",
-                    "from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp",
-                    "from pymobiledevice3.services.afc import AfcService",
-                    "async def main():",
-                    "    if sys.argv[1] == 'wifi':",
-                    "        ld0 = await create_using_tcp(sys.argv[2], autopair=False)",
-                    "        uid = getattr(ld0, 'udid', None) or getattr(ld0, 'identifier', None)",
-                    "        ld = await create_using_tcp(sys.argv[2], identifier=uid, autopair=False) if uid else ld0",
-                    "    else:",
-                    "        ld = create_using_usbmux(serial=sys.argv[2] or None)",
-                    "    if inspect.isawaitable(ld): ld = await ld",
-                    "    afc = AfcService(ld)",
-                    "    if hasattr(afc, '__aenter__'):",
-                    "        async with afc as s:",
-                    "            r = s.listdir(sys.argv[3])",
-                    "            if inspect.isawaitable(r): r = await r",
-                    "            print(json.dumps(r))",
-                    "    else:",
-                    "        r = afc.listdir(sys.argv[3])",
-                    "        if inspect.isawaitable(r): r = await r",
-                    "        print(json.dumps(r))",
-                    "asyncio.run(main())",
-                ])
-                res = subprocess.run([py_exe, "-c", code, "wifi" if is_wifi else "usb", tgt, cur], capture_output=True, text=True, timeout=12)
+                res = subprocess.run([pym, "afc", "ls", cur] + tail, capture_output=True, text=True, timeout=12)
+                ansi_re = re.compile(r"\x1b\[[0-9;]*m")
                 entries = []
-                raw_out = (res.stdout or "").strip()
-                if raw_out.startswith("["):
-                    try:
-                        entries = [str(x) for x in json.loads(raw_out) if str(x) not in (".", "..")]
-                    except Exception:
-                        pass
-                else:
-                    import re
-                    ansi_re = re.compile(r"\x1b\[[0-9;]*m")
-                    for ln in raw_out.splitlines():
-                        p_item = ansi_re.sub("", ln).strip()
-                        if not p_item or p_item in (".", "..") or p_item.rstrip("/") == cur:
-                            continue
-                        base = os.path.basename(p_item.rstrip("/"))
-                        if base:
-                            entries.append(base)
+                for ln in (res.stdout or "").splitlines():
+                    p_item = ansi_re.sub("", ln).strip()
+                    if not p_item or p_item in (".", "..") or p_item.rstrip("/") == cur:
+                        continue
+                    base = os.path.basename(p_item.rstrip("/"))
+                    if base:
+                        entries.append(base)
                 def _fill():
                     if not win.winfo_exists():
                         return
