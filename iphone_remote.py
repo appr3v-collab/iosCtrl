@@ -1775,11 +1775,17 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ttk.Label(sbar, text="Search All:").pack(side="left", padx=(0, 4))
         s_ent = ttk.Entry(sbar, textvariable=search_var)
         s_ent.pack(side="left", fill="x", expand=True, padx=4)
-        ttk.Combobox(sbar, textvariable=type_var, width=13, state="readonly", values=[
+        sort_var = tk.StringVar(value="Folders First")
+        ttk.Combobox(sbar, textvariable=type_var, width=11, state="readonly", values=[
             "All Types", "Images", "Videos", "Audio", "Documents", "Databases", "Archives"
-        ]).pack(side="left", padx=4)
-        ttk.Button(sbar, text="Find All", width=9, command=lambda: search_all_folders()).pack(side="left", padx=2)
+        ]).pack(side="left", padx=3)
+        sort_cb = ttk.Combobox(sbar, textvariable=sort_var, width=13, state="readonly", values=[
+            "Folders First", "Name A-Z", "Name Z-A", "File Type"
+        ])
+        sort_cb.pack(side="left", padx=3)
+        ttk.Button(sbar, text="Find All", width=8, command=lambda: search_all_folders()).pack(side="left", padx=2)
         s_ent.bind("<Return>", lambda e: search_all_folders())
+        sort_cb.bind("<<ComboboxSelected>>", lambda e: list_dir(path_var.get()))
 
         pane = ttk.PanedWindow(win, orient="horizontal")
         pane.pack(fill="both", expand=True, padx=10, pady=4)
@@ -1871,7 +1877,16 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         raw_names.append("..")
                         raw_paths.append(os.path.dirname(cur) or "/")
                         lst.insert("end", "..")
-                    for e in sorted(entries, key=lambda x: ("." in x, x.lower())):
+                    mode = sort_var.get()
+                    if mode == "Name A-Z":
+                        ordered = sorted(entries, key=lambda x: x.lower())
+                    elif mode == "Name Z-A":
+                        ordered = sorted(entries, key=lambda x: x.lower(), reverse=True)
+                    elif mode == "File Type":
+                        ordered = sorted(entries, key=lambda x: (os.path.splitext(x)[1].lower(), x.lower()))
+                    else:
+                        ordered = sorted(entries, key=lambda x: ("." in x, x.lower()))
+                    for e in ordered:
                         raw_names.append(e)
                         raw_paths.append(f"{cur}/{e}" if cur != "/" else f"/{e}")
                         lst.insert("end", _tag_entry(e))

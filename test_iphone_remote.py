@@ -737,7 +737,7 @@ class TestIOSPhoneController(unittest.TestCase):
             # Filter by Images across all folders
             s_ent = sbar.winfo_children()[1]
             t_cb = sbar.winfo_children()[2]
-            find_btn = sbar.winfo_children()[3]
+            find_btn = sbar.winfo_children()[4]
             s_ent.insert(0, "0854")
             t_cb.set("Images")
             find_btn.invoke()
@@ -824,6 +824,33 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertEqual(sum(1 for c in cmds if "pull" in c), 2)
             self.assertTrue(any("push" in c for c in cmds))
             self.assertEqual(sum(1 for c in cmds if "rm" in c), 2)
+            win.destroy()
+
+
+    def test_media_browser_sort_modes(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="zeta.txt\nalpha.jpg\nDCIM\n", stderr="")), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            self.root.update()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            sbar = win.winfo_children()[2]
+            pane = win.winfo_children()[3]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
+            sort_cb = sbar.winfo_children()[3]
+
+            sort_cb.set("Name Z-A")
+            sort_cb.event_generate("<<ComboboxSelected>>")
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertEqual(lst.get(0), "[DOC]  zeta.txt")
+
+            sort_cb.set("Name A-Z")
+            sort_cb.event_generate("<<ComboboxSelected>>")
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertEqual(lst.get(0), "[IMG]  alpha.jpg")
             win.destroy()
 
 if __name__ == "__main__":
