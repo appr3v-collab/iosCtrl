@@ -1,3 +1,4 @@
+import json
 import zipfile
 import io
 import os
@@ -1771,7 +1772,11 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         lst.pack(fill="both", expand=True)
 
         thumb_lbl = ttk.Label(right_f, text="Select any photo or file to preview", anchor="center", justify="center")
-        thumb_lbl.pack(fill="both", expand=True, padx=8, pady=8)
+        thumb_lbl.pack(fill="both", expand=True, padx=8, pady=(8, 4))
+
+        info_box = tk.Text(right_f, height=7, wrap="word", font=("DejaVu Sans Mono", 8), bg="#1e1e1e", fg="#a5d8ff", relief="flat", padx=8, pady=6)
+        info_box.pack(fill="x", side="bottom", padx=8, pady=(0, 8))
+        info_box.insert("1.0", "File Info: Select any item to inspect size & timestamps.")
 
         raw_names = []
 
@@ -1834,6 +1839,43 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 self.root.after(0, _fill)
             threading.Thread(target=worker, daemon=True).start()
 
+        def _format_afc_stat(name, remote_fp, raw_stat):
+            lines = [f"Name: {name}", f"Path: {remote_fp}"]
+            raw_s = (raw_stat or "").strip()
+            if raw_s.startswith("{"):
+                try:
+                    d = json.loads(raw_s)
+                    if isinstance(d, dict):
+                        if "st_size" in d and str(d["st_size"]).isdigit():
+                            sz = int(d["st_size"])
+                            human = f"{sz / (1024*1024):.2f} MB" if sz >= 1024*1024 else (f"{sz / 1024:.1f} KB" if sz >= 1024 else f"{sz} B")
+                            lines.append(f"Size: {human} ({sz:,} bytes)")
+                        if "st_ifmt" in d:
+                            lines.append(f"Kind: {d['st_ifmt']}")
+                        if "st_birthtime" in d:
+                            lines.append(f"Created:  {d['st_birthtime']}")
+                        if "st_mtime" in d:
+                            lines.append(f"Modified: {d['st_mtime']}")
+                        return "\n".join(lines)
+                except Exception:
+                    pass
+            for ln in raw_s.splitlines():
+                s = ln.strip().strip("{}").strip(",")
+                if ":" in s:
+                    k, v = [x.strip().strip('"') for x in s.split(":", 1)]
+                    if k in ("st_size", "st_ifmt", "st_birthtime", "st_mtime", "st_blocks"):
+                        if k == "st_size" and v.isdigit():
+                            sz = int(v)
+                            human = f"{sz / (1024*1024):.2f} MB" if sz >= 1024*1024 else (f"{sz / 1024:.1f} KB" if sz >= 1024 else f"{sz} B")
+                            lines.append(f"Size: {human} ({sz:,} bytes)")
+                        elif k == "st_ifmt":
+                            lines.append(f"Kind: {v}")
+                        elif k == "st_birthtime":
+                            lines.append(f"Created:  {v}")
+                        elif k == "st_mtime":
+                            lines.append(f"Modified: {v}")
+            return "\n".join(lines)
+
         def preview_selected(evt=None):
             sel = lst.curselection()
             if not sel:
@@ -1846,9 +1888,21 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             low = name.lower()
             is_img = low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic"))
             is_txt = low.endswith((".txt", ".json", ".plist", ".xml", ".log", ".csv", ".md"))
+
+            def stat_worker():
+                pym, tail = _afc_base()
+                st = subprocess.run([pym, "afc", "stat", remote_fp] + tail, capture_output=True, text=True, timeout=8)
+                formatted = _format_afc_stat(name, remote_fp, st.stdout or st.stderr or "")
+                def _set_info():
+                    if win.winfo_exists():
+                        info_box.delete("1.0", "end")
+                        info_box.insert("1.0", formatted)
+                self.root.after(0, _set_info)
+            threading.Thread(target=stat_worker, daemon=True).start()
+
             if not is_img and not is_txt:
                 win._thumb_img = None
-                thumb_lbl.configure(image="", text=f"Selected: {name}\nPath: {remote_fp}\n\n(Double-click if folder, or click Download)")
+                thumb_lbl.configure(image="", text=f"Selected: {name}\n\n(Double-click if folder, or click Download)")
                 return
             thumb_lbl.configure(image="", text=f"Loading preview for {name}...")
             def worker():
