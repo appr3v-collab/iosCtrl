@@ -1808,6 +1808,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 return f"[VID]  {name}"
             if low.endswith((".mp3", ".m4a", ".wav", ".aac")):
                 return f"[AUD]  {name}"
+            if low.endswith((".sqlite", ".sqlite3", ".sqlitedb", ".db")):
+                return f"[DB]   {name}"
             if low.endswith((".txt", ".json", ".plist", ".xml", ".log", ".csv", ".md", ".pdf")):
                 return f"[DOC]  {name}"
             return f"[FILE] {name}"
@@ -1991,7 +1993,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                             with open(local_fp, "rb") as pf:
                                 pdata = plistlib.load(pf)
                             preview_txt = json.dumps(pdata, indent=2, default=str)[:1400]
-                        elif low.endswith((".sqlite", ".sqlite3", ".db")):
+                        elif low.endswith((".sqlite", ".sqlite3", ".sqlitedb", ".db")):
                             import sqlite3
                             conn = sqlite3.connect(local_fp)
                             tbls = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
