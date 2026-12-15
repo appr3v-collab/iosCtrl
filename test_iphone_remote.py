@@ -176,9 +176,11 @@ class TestIOSPhoneController(unittest.TestCase):
 
 
     def test_wifi_sync_and_rename_device(self):
-        with patch.object(self.app, "run_ios_tool") as mock_tool:
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0)) as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
             self.app.enable_wifi_sync()
-            mock_tool.assert_called_with("idevicepair", ["wifi", "on"])
+            self.assertIn("wifi-connections", mock_run.call_args[0][0])
 
         with patch("iphone_remote.simpledialog.askstring", return_value="Abbas iPhone"), \
              patch.object(self.app, "run_ios_tool") as mock_tool:

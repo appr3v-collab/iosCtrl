@@ -974,7 +974,20 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
     def enable_wifi_sync(self):
         self.update_status("Enabling Wi-Fi sync over USB...")
-        self.run_ios_tool("idevicepair", ["wifi", "on"])
+        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+        if not os.path.exists(pym):
+            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        udid = self.selected_udid.get()
+        cmd = [pym, "lockdown", "wifi-connections", "--state", "on"]
+        if udid and udid != "No iOS devices found":
+            cmd.extend(["--udid", udid])
+        def worker():
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            if res.returncode == 0:
+                self.update_status("Wi-Fi sync enabled! You can unplug USB and click Refresh.")
+            else:
+                self.run_ios_tool("idevicesetvalue", ["-d", "com.apple.mobile.wireless_lockdown", "EnableWifiConnections", "true"])
+        threading.Thread(target=worker, daemon=True).start()
 
     def rename_device_dialog(self):
         new_name = simpledialog.askstring("Rename iPhone", "Enter new iOS device name:", parent=self.root)
