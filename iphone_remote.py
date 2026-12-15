@@ -617,7 +617,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     else:
                         self.update_status(f"Tunnel error: {err or 'Polkit agent unavailable'}")
                         return
-                for _ in range(6):
+                for _ in range(20):
                     if IOSCore.is_tunneld_running():
                         self.root.after(0, self.refresh_tunnel_badge)
                         self.update_status("RemoteXPC tunneld active on 127.0.0.1:49151.")
