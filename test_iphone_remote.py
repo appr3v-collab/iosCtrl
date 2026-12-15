@@ -545,6 +545,20 @@ class TestIOSPhoneController(unittest.TestCase):
             zips = [f for f in os.listdir(work_td) if f.startswith("ios_audit_") and f.endswith(".zip")]
             self.assertEqual(len(zips), 1)
 
+
+    def test_wireless_afc_media_browser(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="100APPLE\nIMG_0001.JPG\n", stderr="")) as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            cmd = mock_run.call_args[0][0]
+            self.assertIn("afc", cmd)
+            self.assertIn("--mobdev2-host", cmd)
+            self.assertIn("192.168.3.120", cmd)
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

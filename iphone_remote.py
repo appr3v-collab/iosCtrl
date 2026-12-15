@@ -1739,6 +1739,88 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ttk.Button(grid, text="Enable Encryption", command=lambda: set_enc(True)).grid(row=1, column=0, sticky="ew", padx=4, pady=6)
         ttk.Button(grid, text="Disable Encryption", command=lambda: set_enc(False)).grid(row=1, column=1, sticky="ew", padx=4, pady=6)
 
+    def media_browser_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("iOS Wireless Media & File Browser (AFC)")
+        win.geometry("620x400")
+        path_var = tk.StringVar(value="/DCIM")
+
+        top = ttk.Frame(win)
+        top.pack(fill="x", padx=10, pady=(10, 4))
+        ttk.Label(top, text="Path:").pack(side="left", padx=(0, 4))
+        ttk.Entry(top, textvariable=path_var).pack(side="left", fill="x", expand=True, padx=4)
+
+        lst = tk.Listbox(win, font=("DejaVu Sans Mono", 10), bg="#141414", fg="#f5f5f5")
+        lst.pack(fill="both", expand=True, padx=10, pady=4)
+
+        def _afc_base():
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            udid = self.selected_udid.get()
+            tail = ["--mobdev2-host", udid.split()[0]] if IOSCore.is_wifi_ip_target(udid) else (["--udid", udid] if (udid and udid != "No iOS devices found") else [])
+            return pym, tail
+
+        def list_dir(target=None):
+            cur = (target or path_var.get() or "/").strip()
+            if not cur.startswith("/"):
+                cur = "/" + cur
+            path_var.set(cur)
+            def worker():
+                pym, tail = _afc_base()
+                res = subprocess.run([pym, "afc", "ls", cur] + tail, capture_output=True, text=True, timeout=10)
+                entries = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip() and ln.strip() not in (".", "..")]
+                def _fill():
+                    if not win.winfo_exists():
+                        return
+                    lst.delete(0, "end")
+                    if cur != "/":
+                        lst.insert("end", "..")
+                    for e in entries:
+                        lst.insert("end", e)
+                    self.update_status(f"AFC listed {len(entries)} item(s) in {cur}")
+                self.root.after(0, _fill)
+            threading.Thread(target=worker, daemon=True).start()
+
+        def on_open(evt=None):
+            sel = lst.curselection()
+            if not sel:
+                return
+            name = lst.get(sel[0])
+            cur = path_var.get().rstrip("/") or "/"
+            if name == "..":
+                parent = os.path.dirname(cur) or "/"
+                list_dir(parent)
+            else:
+                nxt = f"{cur}/{name}" if cur != "/" else f"/{name}"
+                list_dir(nxt)
+
+        def pull_selected():
+            sel = lst.curselection()
+            if not sel or lst.get(sel[0]) == "..":
+                self.update_status("Select a file or folder to download first.")
+                return
+            name = lst.get(sel[0])
+            cur = path_var.get().rstrip("/") or "/"
+            remote_fp = f"{cur}/{name}" if cur != "/" else f"/{name}"
+            out_dir = filedialog.askdirectory(title=f"Select Destination Folder for {name}")
+            if not out_dir:
+                return
+            def worker():
+                pym, tail = _afc_base()
+                res = subprocess.run([pym, "afc", "pull", remote_fp, out_dir] + tail, capture_output=True, text=True, timeout=60)
+                if res.returncode == 0:
+                    self.update_status(f"Downloaded {name} to {os.path.basename(out_dir)}")
+                else:
+                    self.update_status(f"AFC pull error: {(res.stderr or res.stdout or 'Failed').strip()}")
+            threading.Thread(target=worker, daemon=True).start()
+
+        lst.bind("<Double-Button-1>", on_open)
+        ttk.Button(top, text="List", width=7, command=list_dir).pack(side="left", padx=2)
+        ttk.Button(top, text="Download", width=10, command=pull_selected).pack(side="left", padx=2)
+        list_dir("/DCIM")
+
+
     def export_full_audit_bundle(self):
         self.update_status("Generating full iOS device audit ZIP...")
         def worker():

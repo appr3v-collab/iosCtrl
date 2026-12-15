@@ -85,7 +85,8 @@ def build_ui(app):
     ttk.Button(p_grid, text="Battery", command=app.battery_health_check).grid(row=3, column=1, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(p_grid, text="Net Cond", command=app.network_conditioner_dialog).grid(row=3, column=2, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(p_grid, text="Access / UI", command=app.accessibility_dialog).grid(row=3, column=3, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Export Audit ZIP", command=app.export_full_audit_bundle).grid(row=4, column=0, columnspan=4, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Export Audit ZIP", command=app.export_full_audit_bundle).grid(row=4, column=0, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Media Browser", command=app.media_browser_dialog).grid(row=4, column=2, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
 
     app_f = ttk.LabelFrame(app.tab_ctrl, text="iOS App & .IPA Manager")
     app_f.pack(fill="x", **pad)
@@ -337,6 +338,7 @@ def apply_user_guide_tooltips(app):
         "Net Cond": "Simulate 3G, Edge, LTE, High Latency DNS, or 100% Packet Loss on the iPhone.",
         "Access / UI": "Toggle iOS Dark/Light Appearance, Bold Text, Reduce Motion, and Contrast.",
         "Export Audit ZIP": "Collect specs, battery health, MDM status, apps, profiles, and crash logs into a timestamped ZIP.",
+        "Media Browser": "Browse and download iPhone /DCIM photos, videos, and /Downloads wirelessly over Wi-Fi or USB (AFC).",
         "+Sys": "Include system bundle IDs (com.apple.*) when loading installed apps.",
         "Load": "List installed iOS apps via ideviceinstaller.",
         "Launch": "Launch the selected bundle ID on the iPhone (requires Developer Mode).",
