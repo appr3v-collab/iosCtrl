@@ -56,7 +56,8 @@ class TestDeviceActionsAndUiCoverage(unittest.TestCase):
                     return MagicMock(returncode=0, stdout="com.example.one, Example One, 1.0\ncom.example.two, Example Two, 2.0\n", stderr="")
                 return MagicMock(returncode=0, stdout="OK", stderr="")
 
-            with patch("iphone_remote.subprocess.run", side_effect=fake_run) as mock_run, \
+            with patch("ios_core.shutil.which", return_value="/usr/bin/ideviceinstaller"), \
+                 patch("iphone_remote.subprocess.run", side_effect=fake_run) as mock_run, \
                  patch("iphone_remote.filedialog.askopenfilename", return_value=ipa_fp), \
                  patch("iphone_remote.filedialog.asksaveasfilename", return_value=png_fp), \
                  patch("iphone_remote.messagebox.askyesno", return_value=True), \
