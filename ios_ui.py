@@ -1,10 +1,11 @@
 import os, sys
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 def build_ui(app):
     top = ttk.Frame(app.root)
-    top.pack(fill="x", padx=8, pady=(6, 2))
+    top.pack(fill="x", padx=10, pady=(8, 2))
+    ttk.Label(top, text="iPhone:", font=("DejaVu Sans", 9, "bold")).pack(side="left", padx=(0, 4))
     app.device_combo = ttk.Combobox(top, textvariable=app.selected_udid, state="readonly", width=26)
     app.device_combo.pack(side="left", padx=(0, 4))
     ttk.Button(top, text="Refresh", width=8, command=app.refresh_devices).pack(side="left", padx=2)
@@ -20,23 +21,28 @@ def build_ui(app):
     app.tunnel_badge_lbl = ttk.Label(top, textvariable=app.tunnel_badge_var, font=("DejaVu Sans Mono", 9, "bold"))
     app.tunnel_badge_lbl.pack(side="right", padx=6)
 
+    legend = ttk.Frame(app.root)
+    legend.pack(fill="x", padx=10, pady=(0, 4))
+    ttk.Label(legend, text="Shortcuts: Ctrl+R Refresh  |  Ctrl+M Media Browser  |  Ctrl+P Screen  |  Ctrl+L Syslog", font=("DejaVu Sans", 8), foreground="#8e9aaf").pack(side="left")
+    ttk.Label(legend, text="Color Guide: Default = USB+Wi-Fi  |  Amber = USB Only  |  Cyan = Tunneld", font=("DejaVu Sans", 8), foreground="#8e9aaf").pack(side="right")
+
     bot = ttk.Frame(app.root)
-    bot.pack(side="bottom", fill="x", padx=8, pady=(2, 6))
-    app.status_label = ttk.Label(bot, text="Ready", relief="sunken", anchor="w", padding=(6, 2), cursor="hand2")
+    bot.pack(side="bottom", fill="x", padx=10, pady=(2, 8))
+    app.status_label = ttk.Label(bot, text="Ready", relief="sunken", anchor="w", padding=(8, 3), cursor="hand2")
     app.status_label.pack(side="left", fill="x", expand=True)
     def _copy_status(evt=None):
-        txt = str(app.status_label.cget("text"))
-        if txt and not txt.startswith("Copied: "):
+        s = str(app.status_label.cget("text"))
+        if s and not s.startswith("Copied: "):
             app.root.clipboard_clear()
-            app.root.clipboard_append(txt)
+            app.root.clipboard_append(s)
             app.root.update_idletasks()
-            app.status_label.config(text=f"Copied: {txt[:90]}")
+            app.status_label.config(text=f"Copied: {s[:90]}")
     app.status_label.bind("<Button-1>", _copy_status)
     app.status_label.bind("<Button-3>", _copy_status)
-    ttk.Button(bot, text="History", width=8, command=app.status_history_dialog).pack(side="right", padx=(4, 0))
+    ttk.Button(bot, text="History", width=8, command=app.status_history_dialog).pack(side="right", padx=(6, 0))
 
     app.main_pane = ttk.PanedWindow(app.root, orient="horizontal")
-    app.main_pane.pack(fill="both", expand=True, padx=8, pady=4)
+    app.main_pane.pack(fill="both", expand=True, padx=10, pady=4)
     left = ttk.Frame(app.main_pane, width=app.sash_pos)
     app.right_col = ttk.LabelFrame(app.main_pane, text="Live iPhone Screen")
     app.main_pane.add(left, weight=1)
@@ -44,115 +50,145 @@ def build_ui(app):
     app.root.after(150, lambda: app.main_pane.sashpos(0, app.sash_pos))
 
     p_ctrl = ttk.Frame(app.right_col)
-    p_ctrl.pack(fill="x", padx=6, pady=4)
+    p_ctrl.pack(fill="x", padx=8, pady=6)
     ttk.Button(p_ctrl, text="Refresh Screen", command=app.capture_preview).pack(side="left", padx=(0, 4))
     ttk.Button(p_ctrl, text="Save PNG", command=app.save_screenshot_dialog).pack(side="left", padx=(0, 4))
     app.rec_btn_var = tk.StringVar(value="Record")
     ttk.Button(p_ctrl, textvariable=app.rec_btn_var, command=app.toggle_screen_record).pack(side="left")
     ttk.Checkbutton(p_ctrl, text="Auto (1.5s)", variable=app.auto_refresh, command=app.capture_preview).pack(side="right")
 
-    app.screen_lbl = ttk.Label(app.right_col, text="Unlock iPhone & click Refresh Screen", anchor="center", justify="center")
-    app.screen_lbl.pack(expand=True, fill="both", padx=6, pady=6)
+    app.screen_lbl = ttk.Label(app.right_col, text="Unlock iPhone & click Refresh Screen (Ctrl+P)", anchor="center", justify="center")
+    app.screen_lbl.pack(expand=True, fill="both", padx=8, pady=8)
 
     nb = ttk.Notebook(left)
     nb.pack(fill="both", expand=True)
-    app.tab_ctrl, app.tab_logs = ttk.Frame(nb), ttk.Frame(nb)
-    nb.add(app.tab_ctrl, text="  Apps & Diagnostics  ")
-    app.tab_man = ttk.Frame(nb)
-    nb.add(app.tab_logs, text="  iOS Syslog  ")
-    nb.add(app.tab_man, text="  Manual  ")
-    pad = {"padx": 6, "pady": 4}
-    pow_f = ttk.LabelFrame(app.tab_ctrl, text="Device Power, Tunnels & Logs")
+    app.tab_ctrl, app.tab_apps, app.tab_diag, app.tab_logs, app.tab_man = ttk.Frame(nb), ttk.Frame(nb), ttk.Frame(nb), ttk.Frame(nb), ttk.Frame(nb)
+    nb.add(app.tab_ctrl, text=" Device & Media ")
+    nb.add(app.tab_apps, text=" Apps & Sideload ")
+    nb.add(app.tab_diag, text=" CLI & Diagnostics ")
+    nb.add(app.tab_logs, text=" iOS Syslog ")
+    nb.add(app.tab_man, text=" Manual ")
+    pad = {"padx": 8, "pady": 6}
+    media_f = ttk.LabelFrame(app.tab_ctrl, text="Files, Backups & Inspection")
+    media_f.pack(fill="x", **pad)
+    m_grid = ttk.Frame(media_f)
+    m_grid.pack(fill="x", padx=8, pady=8)
+    for c in range(2):
+        m_grid.columnconfigure(c, weight=1, uniform="md")
+    ttk.Button(m_grid, text="Media Browser", command=app.media_browser_dialog).grid(row=0, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(m_grid, text="Backup", command=app.backup_device_dialog).grid(row=0, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(m_grid, text="Mount Files", command=app.mount_ios_files).grid(row=1, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(m_grid, text="Unmount", command=app.unmount_ios_files).grid(row=1, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(m_grid, text="Crash Logs", command=app.pull_crash_logs).grid(row=2, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(m_grid, text="Export Audit ZIP", command=app.export_full_audit_bundle).grid(row=2, column=1, sticky="ew", padx=3, pady=3)
+
+    pow_f = ttk.LabelFrame(app.tab_ctrl, text="Developer Tunnels, Sensors & Power")
     pow_f.pack(fill="x", **pad)
     p_grid = ttk.Frame(pow_f)
-    p_grid.pack(fill="x", padx=6, pady=6)
-    for c in range(4):
+    p_grid.pack(fill="x", padx=8, pady=8)
+    for c in range(3):
         p_grid.columnconfigure(c, weight=1, uniform="pw")
-    ttk.Button(p_grid, text="Ports (iproxy)", command=app.iproxy_dialog).grid(row=0, column=0, sticky="ew", padx=2)
-    ttk.Button(p_grid, text="GPS Spoof", command=app.simulate_location_dialog).grid(row=0, column=1, sticky="ew", padx=2)
-    ttk.Button(p_grid, text="Reboot", command=lambda: app.run_ios_tool("idevicediagnostics", ["restart"])).grid(row=0, column=2, sticky="ew", padx=2)
-    ttk.Button(p_grid, text="Backup", command=app.backup_device_dialog).grid(row=0, column=3, sticky="ew", padx=2)
-    ttk.Button(p_grid, text="Mount Files", command=app.mount_ios_files).grid(row=1, column=0, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Unmount", command=app.unmount_ios_files).grid(row=1, column=1, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Crash Logs", command=app.pull_crash_logs).grid(row=1, column=2, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Shutdown", command=lambda: app.run_ios_tool("idevicediagnostics", ["shutdown"]) if messagebox.askyesno("Shutdown", "Power off iPhone?") else None).grid(row=1, column=3, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Processes", command=app.process_monitor_dialog).grid(row=2, column=0, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Ports (iproxy)", command=app.iproxy_dialog).grid(row=0, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="GPS Spoof", command=app.simulate_location_dialog).grid(row=0, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Processes", command=app.process_monitor_dialog).grid(row=0, column=2, sticky="ew", padx=3, pady=3)
     app.pcap_btn_var = tk.StringVar(value="Capture PCAP")
-    ttk.Button(p_grid, textvariable=app.pcap_btn_var, command=app.toggle_pcap_capture).grid(row=2, column=1, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Profiles", command=app.profiles_manager_dialog).grid(row=2, column=2, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Web Inspect", command=app.web_inspector_dialog).grid(row=2, column=3, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Sleep", command=lambda: app.run_ios_tool("idevicediagnostics", ["sleep"])).grid(row=3, column=0, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Battery", command=app.battery_health_check).grid(row=3, column=1, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Net Cond", command=app.network_conditioner_dialog).grid(row=3, column=2, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Access / UI", command=app.accessibility_dialog).grid(row=3, column=3, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Export Audit ZIP", command=app.export_full_audit_bundle).grid(row=4, column=0, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(p_grid, text="Media Browser", command=app.media_browser_dialog).grid(row=4, column=2, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, textvariable=app.pcap_btn_var, command=app.toggle_pcap_capture).grid(row=1, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Profiles", command=app.profiles_manager_dialog).grid(row=1, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Web Inspect", command=app.web_inspector_dialog).grid(row=1, column=2, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Battery", command=app.battery_health_check).grid(row=2, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Net Cond", command=app.network_conditioner_dialog).grid(row=2, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Access / UI", command=app.accessibility_dialog).grid(row=2, column=2, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Sleep", command=lambda: app.run_ios_tool("idevicediagnostics", ["sleep"])).grid(row=3, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Reboot", command=lambda: app.run_ios_tool("idevicediagnostics", ["restart"])).grid(row=3, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(p_grid, text="Shutdown", command=lambda: app.run_ios_tool("idevicediagnostics", ["shutdown"]) if messagebox.askyesno("Shutdown", "Power off iPhone?") else None).grid(row=3, column=2, sticky="ew", padx=3, pady=3)
 
-    app_f = ttk.LabelFrame(app.tab_ctrl, text="iOS App & .IPA Manager")
+    app_f = ttk.LabelFrame(app.tab_apps, text="iOS App & .IPA Manager")
     app_f.pack(fill="x", **pad)
     a1 = ttk.Frame(app_f)
-    a1.pack(fill="x", padx=6, pady=4)
+    a1.pack(fill="x", padx=8, pady=6)
     app.app_combo = ttk.Combobox(a1, textvariable=app.selected_app)
     app.app_combo.pack(side="left", fill="x", expand=True, padx=(0, 4))
     app.app_combo.bind("<KeyRelease>", app.filter_apps)
-    ttk.Checkbutton(a1, text="+Sys", variable=app.include_system).pack(side="left", padx=2)
+    ttk.Checkbutton(a1, text="+Sys", variable=app.include_system).pack(side="left", padx=4)
     ttk.Button(a1, text="Load", width=7, command=app.load_apps).pack(side="right")
 
     a2 = ttk.Frame(app_f)
-    a2.pack(fill="x", padx=6, pady=(0, 6))
-    for c in range(4):
+    a2.pack(fill="x", padx=8, pady=(0, 8))
+    for c in range(2):
         a2.columnconfigure(c, weight=1, uniform="ia")
-    ttk.Button(a2, text="Launch", command=lambda: app.launch_or_kill_app("launch")).grid(row=0, column=0, sticky="ew", padx=2)
-    ttk.Button(a2, text="Kill", command=lambda: app.launch_or_kill_app("kill")).grid(row=0, column=1, sticky="ew", padx=2)
-    ttk.Button(a2, text="Install .IPA", command=app.install_ipa_dialog).grid(row=0, column=2, sticky="ew", padx=2)
-    ttk.Button(a2, text="Uninstall", command=app.uninstall_app).grid(row=0, column=3, sticky="ew", padx=2)
-    ttk.Button(a2, text="Send Push", command=app.simulate_push_dialog).grid(row=1, column=0, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(a2, text="App Icon", command=app.extract_app_icon).grid(row=1, column=1, sticky="ew", padx=2, pady=(4, 0))
-    ttk.Button(a2, text="MDM / Activation", command=app.check_activation_mdm).grid(row=1, column=2, columnspan=2, sticky="ew", padx=2, pady=(4, 0))
-
-    diag_f = ttk.LabelFrame(app.tab_ctrl, text="Quick Diagnostics & CLI Runner")
+    ttk.Button(a2, text="Launch", command=lambda: app.launch_or_kill_app("launch")).grid(row=0, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(a2, text="Kill", command=lambda: app.launch_or_kill_app("kill")).grid(row=0, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(a2, text="Install .IPA", command=app.install_ipa_dialog).grid(row=1, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(a2, text="Uninstall", command=app.uninstall_app).grid(row=1, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(a2, text="Send Push", command=app.simulate_push_dialog).grid(row=2, column=0, sticky="ew", padx=3, pady=3)
+    ttk.Button(a2, text="App Icon", command=app.extract_app_icon).grid(row=2, column=1, sticky="ew", padx=3, pady=3)
+    ttk.Button(a2, text="MDM / Activation", command=app.check_activation_mdm).grid(row=3, column=0, columnspan=2, sticky="ew", padx=3, pady=3)
+    diag_f = ttk.LabelFrame(app.tab_diag, text="Quick Diagnostics & CLI Runner")
     diag_f.pack(fill="both", expand=True, **pad)
+    p_row = ttk.Frame(diag_f)
+    p_row.pack(fill="x", padx=8, pady=(6, 2))
+    ttk.Label(p_row, text="Preset:").pack(side="left", padx=(0, 4))
+    presets = {
+        "Device Summary (ideviceinfo)": "ideviceinfo",
+        "Battery GasGauge": "idevicediagnostics diagnostics GasGauge",
+        "Installed User Apps": "ideviceinstaller list",
+        "Provisioning Profiles": "ideviceprovision list",
+        "Device Date & Time": "idevicedate",
+    }
+    preset_var = tk.StringVar(value="Device Summary (ideviceinfo)")
+    pcb = ttk.Combobox(p_row, textvariable=preset_var, state="readonly", values=list(presets.keys()))
+    pcb.pack(side="left", fill="x", expand=True, padx=4)
+    pcb.bind("<<ComboboxSelected>>", lambda e: app.custom_cmd_var.set(presets.get(preset_var.get(), "ideviceinfo")))
+
     c_row = ttk.Frame(diag_f)
-    c_row.pack(fill="x", padx=6, pady=4)
+    c_row.pack(fill="x", padx=8, pady=4)
     c_ent = ttk.Entry(c_row, textvariable=app.custom_cmd_var)
     c_ent.pack(side="left", fill="x", expand=True, padx=(0, 4))
     c_ent.bind("<Return>", lambda e: app.run_shell_diag())
     ttk.Button(c_row, text="Run", width=7, command=app.run_shell_diag).pack(side="right")
     ttk.Button(c_row, text="+ Macro", width=8, command=app.save_custom_macro_dialog).pack(side="right", padx=2)
     app.macro_bar = ttk.Frame(diag_f)
-    app.macro_bar.pack(fill="x", padx=6, pady=(0, 4))
+    app.macro_bar.pack(fill="x", padx=8, pady=(0, 4))
     app.render_custom_macros()
-    app.diag_out = tk.Text(diag_f, height=8, font=("DejaVu Sans Mono", 9), bg="#141414", fg="#66d9ef", relief="flat", padx=6, pady=6)
-    app.diag_out.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+    app.diag_out = tk.Text(diag_f, height=14, font=("DejaVu Sans Mono", 9), bg="#141414", fg="#66d9ef", relief="flat", padx=8, pady=8)
+    app.diag_out.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
     l_ctrl = ttk.Frame(app.tab_logs)
-    l_ctrl.pack(fill="x", padx=6, pady=6)
-    ttk.Button(l_ctrl, text="Start", width=7, command=app.start_syslog).pack(side="left", padx=2)
-    ttk.Button(l_ctrl, text="Stop", width=7, command=app.stop_syslog).pack(side="left", padx=2)
-    ttk.Button(l_ctrl, text="Clear", width=7, command=lambda: app.syslog_text.delete("1.0", "end")).pack(side="left", padx=2)
-    ttk.Entry(l_ctrl, textvariable=app.syslog_filter).pack(side="left", fill="x", expand=True, padx=4)
-    app.syslog_text = tk.Text(app.tab_logs, wrap="none", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#00ff66", relief="flat", padx=6, pady=6)
-    app.syslog_text.pack(fill="both", expand=True, padx=6, pady=(0, 6))
-
+    l_ctrl.pack(fill="x", padx=8, pady=6)
+    ttk.Button(l_ctrl, text="Start", width=6, command=app.start_syslog).pack(side="left", padx=2)
+    ttk.Button(l_ctrl, text="Stop", width=6, command=app.stop_syslog).pack(side="left", padx=2)
+    ttk.Button(l_ctrl, text="Clear", width=6, command=lambda: app.syslog_text.delete("1.0", "end")).pack(side="left", padx=2)
+    def _save_syslog():
+        out_fp = filedialog.asksaveasfilename(title="Save iOS Syslog", defaultextension=".log", filetypes=[("Log File", "*.log"), ("Text File", "*.txt")])
+        if out_fp:
+            with open(out_fp, "w", encoding="utf-8") as sf:
+                sf.write(app.syslog_text.get("1.0", "end"))
+            app.update_status(f"Saved syslog to {os.path.basename(out_fp)}")
+    ttk.Button(l_ctrl, text="Save", width=6, command=_save_syslog).pack(side="left", padx=2)
+    sys_ent = ttk.Entry(l_ctrl, textvariable=app.syslog_filter)
+    sys_ent.pack(side="left", fill="x", expand=True, padx=4)
+    app.syslog_text = tk.Text(app.tab_logs, wrap="none", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#00ff66", relief="flat", padx=8, pady=8)
+    app.syslog_text.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
     m_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "USER_MANUAL.md")
-    m_txt = tk.Text(app.tab_man, wrap="word", font=("DejaVu Sans Mono", 10), bg="#1e1e1e", fg="#f5f5f5", padx=10, pady=10)
-    m_txt.pack(fill="both", expand=True, padx=6, pady=6)
+    m_txt = tk.Text(app.tab_man, wrap="word", font=("DejaVu Sans Mono", 10), bg="#1e1e1e", fg="#f5f5f5", padx=12, pady=12)
+    m_txt.pack(fill="both", expand=True, padx=8, pady=8)
     if os.path.exists(m_path):
         with open(m_path, encoding="utf-8") as f:
             m_txt.insert("1.0", f.read())
     m_txt.config(state="disabled")
+
+    app.root.bind("<Control-r>", lambda e: app.refresh_devices())
+    app.root.bind("<F5>", lambda e: app.refresh_devices())
+    app.root.bind("<Control-m>", lambda e: app.media_browser_dialog())
+    app.root.bind("<Control-p>", lambda e: app.capture_preview())
+    app.root.bind("<Control-l>", lambda e: (nb.select(app.tab_logs), sys_ent.focus_set()))
+
     apply_user_guide_tooltips(app)
     app.usb_only_buttons = []
     app.tunnel_req_buttons = []
-    usb_only_labels = {
-        "Trust/Pair", "Wi-Fi Sync", "Ports (iproxy)", "Mount Files", "Unmount",
-        "Capture PCAP", "Stop PCAP", "Web Inspect"
-    }
-    tunnel_req_labels = {
-        "Refresh Screen", "Save PNG", "Record", "Stop Rec", "GPS Spoof",
-        "Processes", "Net Cond", "Access / UI", "Launch", "Kill", "Send Push", "App Icon"
-    }
+    usb_only_labels = {"Trust/Pair", "Wi-Fi Sync", "Ports (iproxy)", "Mount Files", "Unmount", "Capture PCAP", "Stop PCAP", "Web Inspect"}
+    tunnel_req_labels = {"Refresh Screen", "Save PNG", "Record", "Stop Rec", "GPS Spoof", "Processes", "Net Cond", "Access / UI", "Launch", "Kill", "Send Push", "App Icon"}
     def _collect_usb_btns(node):
         for ch in node.winfo_children():
             if isinstance(ch, ttk.Button):
@@ -169,7 +205,6 @@ def build_ui(app):
     if hasattr(app, "device_combo"):
         app.device_combo.bind("<<ComboboxSelected>>", lambda e: app.update_usb_only_button_styles(), add="+")
     app.update_usb_only_button_styles()
-
 
 def attach_wifi_sync_controls(app, parent):
     import tkinter as tk
