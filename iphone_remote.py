@@ -1785,6 +1785,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ])
         sort_cb.pack(side="left", padx=3)
         ttk.Button(sbar, text="Find All", width=8, command=lambda: search_all_folders()).pack(side="left", padx=2)
+        ttk.Button(sbar, text="All Apps", width=8, command=lambda: search_all_app_containers()).pack(side="left", padx=2)
         ttk.Button(sbar, text="Gallery", width=8, command=lambda: open_gallery_view()).pack(side="left", padx=2)
         s_ent.bind("<Return>", lambda e: search_all_folders())
         sort_cb.bind("<<ComboboxSelected>>", lambda e: list_dir(path_var.get()))
@@ -2122,6 +2123,66 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         pass
             threading.Thread(target=worker, daemon=True).start()
 
+        def search_all_app_containers():
+            raw_q = search_var.get().strip().lower()
+            q = raw_q.replace("*", "").strip()
+            tfilter = type_var.get()
+            win._list_req_id += 1
+            req_id = win._list_req_id
+            self.update_status("Querying installed user apps and scanning HouseArrest containers...")
+            def worker():
+                import fnmatch, re
+                pym_base, tail = _afc_base()
+                pym_bin = pym_base[0]
+                udid = self.selected_udid.get()
+                apps_res = subprocess.run([pym_bin, "apps", "list"] + tail, capture_output=True, text=True, timeout=15)
+                bids = []
+                raw_apps = (apps_res.stdout or "").strip()
+                if raw_apps.startswith("{"):
+                    try:
+                        adict = json.loads(raw_apps)
+                        bids = [b for b in adict.keys() if not b.startswith("com.apple.")]
+                    except Exception:
+                        pass
+                if not bids:
+                    bids = [b for b in getattr(self, "all_apps", []) if not b.startswith("com.apple.")]
+                ansi_re = re.compile(chr(27) + r"\[[0-9;]*m")
+                matches = []
+                for idx_b, bid in enumerate(bids, 1):
+                    if req_id != win._list_req_id:
+                        return
+                    self.update_status(f"Scanning app {idx_b}/{len(bids)}: {bid}...")
+                    res = subprocess.run([pym_bin, "apps", "afc", bid, "ls", "-r", "/"] + tail, capture_output=True, text=True, timeout=10)
+                    if res.returncode != 0:
+                        continue
+                    for ln in (res.stdout or "").splitlines():
+                        p_item = ansi_re.sub("", ln).strip()
+                        if not p_item or p_item in (".", ".."):
+                            continue
+                        bname = os.path.basename(p_item.rstrip("/"))
+                        if not bname:
+                            continue
+                        if q and q not in bname.lower() and q not in p_item.lower() and q not in bid.lower():
+                            continue
+                        if raw_q and "*" in raw_q and not fnmatch.fnmatch(bname.lower(), raw_q):
+                            continue
+                        if tfilter != "All Types" and not _matches_type(bname, tfilter):
+                            continue
+                        matches.append((bid, bname, p_item))
+                def _fill_apps():
+                    if not win.winfo_exists() or req_id != win._list_req_id:
+                        return
+                    raw_names.clear()
+                    raw_paths.clear()
+                    lst.delete(0, "end")
+                    for bid, bname, full_p in matches:
+                        raw_names.append(bname)
+                        raw_paths.append(full_p)
+                        lst.insert("end", f"[{bid}] {_tag_entry(bname)}  ({os.path.dirname(full_p)})")
+                    self.update_status(f"Scanned {len(bids)} user app(s): found {len(matches)} matching file(s).")
+                self.root.after(0, _fill_apps)
+            threading.Thread(target=worker, daemon=True).start()
+
         def _format_afc_stat(name, remote_fp, stat_dict, extra_lines=None):
             lines = [f"Name: {name}", f"Path: {remote_fp}"]
             if isinstance(stat_dict, dict):
@@ -2185,6 +2246,11 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             name = raw_names[sel[0]]
             if name == "..":
                 return
+            disp_line = lst.get(sel[0])
+            if disp_line.startswith("[") and "] [" in disp_line:
+                hit_bid = disp_line[1:disp_line.index("] [")]
+                if hit_bid and container_var.get() != hit_bid:
+                    container_var.set(hit_bid)
             cur = path_var.get().rstrip("/") or "/"
             remote_fp = raw_paths[sel[0]] if sel[0] < len(raw_paths) else (f"{cur}/{name}" if cur != "/" else f"/{name}")
             low = name.lower()

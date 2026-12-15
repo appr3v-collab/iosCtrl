@@ -874,7 +874,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             sbar = win.winfo_children()[2]
-            gal_btn = sbar.winfo_children()[5]
+            gal_btn = [b for b in sbar.winfo_children() if str(b.cget("text")) == "Gallery"][0]
             gal_btn.invoke()
             self.root.update_idletasks()
             self.root.update()
@@ -928,6 +928,38 @@ class TestIOSPhoneController(unittest.TestCase):
                 self.assertTrue(os.path.exists(os.path.join(out_d, "invoice.pdf")))
                 bwin.destroy()
                 win.destroy()
+
+
+    def test_media_browser_search_all_app_containers(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        def fake_afc(cmd, **kw):
+            if "apps" in cmd and "list" in cmd:
+                return MagicMock(returncode=0, stdout='{"com.example.reader": {}, "com.apple.mobilesafari": {}}', stderr="")
+            if "apps" in cmd and "afc" in cmd and "ls" in cmd:
+                return MagicMock(returncode=0, stdout="/Documents/manual.pdf\n", stderr="")
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="DCIM\n", stderr="")
+            return MagicMock(returncode=0, stdout="{}", stderr="")
+
+        with patch("iphone_remote.subprocess.run", side_effect=fake_afc), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            self.root.update()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            sbar = win.winfo_children()[2]
+            pane = win.winfo_children()[3]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
+            s_ent = sbar.winfo_children()[1]
+            all_apps_btn = [b for b in sbar.winfo_children() if str(b.cget("text")) == "All Apps"][0]
+            s_ent.insert(0, "*.pdf")
+            all_apps_btn.invoke()
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertEqual(lst.size(), 1)
+            self.assertIn("[com.example.reader]", lst.get(0))
+            self.assertIn("manual.pdf", lst.get(0))
+            win.destroy()
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
