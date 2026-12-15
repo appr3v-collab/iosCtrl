@@ -1,6 +1,17 @@
 import os, sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+try:
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+    def _shape_ar(text):
+        if not text:
+            return text
+        return get_display(arabic_reshaper.reshape(str(text)))
+except Exception:
+    def _shape_ar(text):
+        return text
+
 
 def build_ui(app):
     top = ttk.Frame(app.root)
@@ -15,7 +26,7 @@ def build_ui(app):
     ttk.Button(top, text="Tunnel", width=7, command=app.start_tunneld).pack(side="left", padx=2)
     ttk.Button(top, text="Wi-Fi Sync", width=10, command=app.enable_wifi_sync).pack(side="left", padx=2)
     ttk.Button(top, text="Rename", width=8, command=app.rename_device_dialog).pack(side="left", padx=2)
-    app.lang_btn_var = tk.StringVar(value="العربية" if getattr(app, "ui_lang", "en") == "en" else "English")
+    app.lang_btn_var = tk.StringVar(value=_shape_ar("العربية") if getattr(app, "ui_lang", "en") == "en" else "English")
     ttk.Button(top, textvariable=app.lang_btn_var, width=8, command=app.toggle_language).pack(side="right", padx=(4, 0))
     ttk.Button(top, text="Theme", width=7, command=app.toggle_theme).pack(side="right", padx=(4, 0))
     ttk.Label(top, textvariable=app.telemetry_var, font=("DejaVu Sans Mono", 9)).pack(side="right", padx=6)
@@ -223,9 +234,9 @@ def build_ui(app):
                         m_txt.insert("end", line, "table")
                     elif s.startswith("* ") or s.startswith("- "):
                         m_txt.insert("end", "  • ", "bullet")
-                        m_txt.insert("end", s[2:] + chr(10))
+                        m_txt.insert("end", (_shape_ar(s[2:]) if getattr(app, "ui_lang", "en") == "ar" else s[2:]) + chr(10))
                     else:
-                        m_txt.insert("end", line)
+                        m_txt.insert("end", _shape_ar(line) if getattr(app, "ui_lang", "en") == "ar" else line)
         m_txt.config(state="disabled")
 
     def _search_manual(evt=None):
@@ -393,7 +404,7 @@ def apply_ui_language(app, lang="en", root_widget=None):
     app.ui_lang = lang
     is_ar = (lang == "ar")
     if hasattr(app, "lang_btn_var"):
-        app.lang_btn_var.set("English" if is_ar else "العربية")
+        app.lang_btn_var.set("English" if is_ar else _shape_ar("العربية"))
 
     def _mirror_children(container):
         children = container.winfo_children()
@@ -447,14 +458,14 @@ def apply_ui_language(app, lang="en", root_widget=None):
                     en_map[tab_id] = cur_t
                     widget._en_tabs = en_map
                 base_en = en_map[tab_id]
-                widget.tab(tab_id, text=AR_TRANSLATIONS.get(base_en, base_en) if is_ar else base_en)
+                widget.tab(tab_id, text=_shape_ar(AR_TRANSLATIONS.get(base_en, base_en)) if is_ar else base_en)
         try:
             cur_txt = str(widget.cget("text"))
             if cur_txt:
                 if not hasattr(widget, "_en_text"):
                     widget._en_text = cur_txt
                 base_en = widget._en_text
-                widget.configure(text=AR_TRANSLATIONS.get(base_en, base_en) if is_ar else base_en)
+                widget.configure(text=_shape_ar(AR_TRANSLATIONS.get(base_en, base_en)) if is_ar else base_en)
         except Exception:
             pass
         if isinstance(widget, (ttk.Label, tk.Label, ttk.Entry, tk.Entry, ttk.Combobox)):

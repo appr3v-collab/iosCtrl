@@ -5,3 +5,5 @@ pyinstaller
 coverage
 tkinterdnd2
 pillow-heif
+arabic-reshaper
+python-bidi
