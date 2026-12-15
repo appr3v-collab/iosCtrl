@@ -171,12 +171,81 @@ def build_ui(app):
     app.syslog_text.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
     m_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "USER_MANUAL.md")
-    m_txt = tk.Text(app.tab_man, wrap="word", font=("DejaVu Sans Mono", 10), bg="#1e1e1e", fg="#f5f5f5", padx=12, pady=12)
-    m_txt.pack(fill="both", expand=True, padx=8, pady=8)
-    if os.path.exists(m_path):
-        with open(m_path, encoding="utf-8") as f:
-            m_txt.insert("1.0", f.read())
-    m_txt.config(state="disabled")
+    m_bar = ttk.Frame(app.tab_man)
+    m_bar.pack(fill="x", padx=8, pady=(6, 2))
+    ttk.Label(m_bar, text="Search Manual:").pack(side="left", padx=(0, 4))
+    m_q = tk.StringVar(value="")
+    m_ent = ttk.Entry(m_bar, textvariable=m_q)
+    m_ent.pack(side="left", fill="x", expand=True, padx=4)
+
+    m_box = ttk.Frame(app.tab_man)
+    m_box.pack(fill="both", expand=True, padx=8, pady=(2, 8))
+    m_sb = ttk.Scrollbar(m_box, orient="vertical")
+    m_txt = tk.Text(m_box, wrap="word", font=("DejaVu Sans", 10), bg="#161821", fg="#e6edf3", padx=14, pady=12, spacing1=2, spacing3=3, yscrollcommand=m_sb.set)
+    m_sb.config(command=m_txt.yview)
+    m_sb.pack(side="right", fill="y")
+    m_txt.pack(side="left", fill="both", expand=True)
+
+    m_txt.tag_configure("h1", font=("DejaVu Sans", 14, "bold"), foreground="#58a6ff", spacing1=6, spacing3=6)
+    m_txt.tag_configure("h2", font=("DejaVu Sans", 11, "bold"), foreground="#79c0ff", spacing1=8, spacing3=4)
+    m_txt.tag_configure("h3", font=("DejaVu Sans", 10, "bold"), foreground="#d2a8ff", spacing1=6, spacing3=2)
+    m_txt.tag_configure("code", font=("DejaVu Sans Mono", 9), foreground="#a5d6ff", background="#21262d")
+    m_txt.tag_configure("table", font=("DejaVu Sans Mono", 9), foreground="#8ddb8c")
+    m_txt.tag_configure("bullet", foreground="#ffa657")
+    m_txt.tag_configure("match", background="#9e6a03", foreground="#ffffff")
+
+    def _render_manual():
+        m_txt.config(state="normal")
+        m_txt.delete("1.0", "end")
+        if os.path.exists(m_path):
+            with open(m_path, encoding="utf-8") as f:
+                in_code = False
+                for line in f:
+                    s = line.strip()
+                    if s.startswith("```"):
+                        in_code = not in_code
+                        continue
+                    if in_code:
+                        m_txt.insert("end", "  " + line, "code")
+                    elif line.startswith("# "):
+                        m_txt.insert("end", line[2:], "h1")
+                    elif line.startswith("## "):
+                        m_txt.insert("end", line[3:], "h2")
+                    elif line.startswith("### "):
+                        m_txt.insert("end", line[4:], "h3")
+                    elif s.startswith("|"):
+                        m_txt.insert("end", line, "table")
+                    elif s.startswith("* ") or s.startswith("- "):
+                        m_txt.insert("end", "  • ", "bullet")
+                        m_txt.insert("end", s[2:] + chr(10))
+                    else:
+                        m_txt.insert("end", line)
+        m_txt.config(state="disabled")
+
+    def _search_manual(evt=None):
+        m_txt.tag_remove("match", "1.0", "end")
+        q = m_q.get().strip()
+        if not q:
+            return
+        idx = "1.0"
+        first = None
+        while True:
+            idx = m_txt.search(q, idx, nocase=True, stopindex="end")
+            if not idx:
+                break
+            if not first:
+                first = idx
+            end_i = f"{idx}+{len(q)}c"
+            m_txt.tag_add("match", idx, end_i)
+            idx = end_i
+        if first:
+            m_txt.see(first)
+
+    m_ent.bind("<Return>", _search_manual)
+    m_ent.bind("<KeyRelease>", _search_manual)
+    ttk.Button(m_bar, text="Find", width=6, command=_search_manual).pack(side="left", padx=2)
+    ttk.Button(m_bar, text="Reload", width=7, command=_render_manual).pack(side="left", padx=2)
+    _render_manual()
 
     app.root.bind("<Control-r>", lambda e: app.refresh_devices())
     app.root.bind("<F5>", lambda e: app.refresh_devices())
