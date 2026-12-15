@@ -1363,7 +1363,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             sub = "pkill" if action == "kill" else "launch"
             cmd = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3") if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"), "developer", "dvt", sub, bid]
             if IOSCore.is_wifi_ip_target(udid):
-                cmd.extend(["--mobdev2-host", udid.split()[0]])
+                self.update_status("Note: iOS 17+ DVT Launch/Kill requires USB (Specs, App Load/Install, Backup & Logs work over Wi-Fi).")
+                return
             elif udid and udid != "No iOS devices found":
                 cmd.extend(["--udid", udid])
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=12)

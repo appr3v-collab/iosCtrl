@@ -70,3 +70,5 @@ Run the application and test suite using the project virtual environment:
 - **[Backup] (Backup, Encryption & Restore Manager):** Run full backups (`idevicebackup2 backup --full`), enable/disable backup password encryption (`idevicebackup2 encryption on/off`, required to include Keychain & Health data), or restore an existing backup archive.
 - **[Crash Logs] (In-App Crash Viewer):** Pulls `.ips` / `.crash` files into `./ios_crash_logs/` and opens an interactive split-pane viewer highlighting the crashed process, bug type, and exception details.
 - **[Export Audit ZIP]:** Collects `device_info.txt`, `mdm_activation.txt`, `battery_health.txt`, `installed_apps.txt`, and `provisioning_profiles.txt` into a single timestamped `./ios_audit_<timestamp>.zip`.
+
+> **Wi-Fi vs. USB Capabilities Note (iOS 17+):** Over Wi-Fi (`192.168.x.x`), **Specs**, **Battery**, **Load Apps**, **Install/Uninstall .IPA**, **Backup/Restore**, and **Crash Logs** work completely cable-free. Apple restricts **iOS 17+ Developer DVT** tools (**Screen Preview/Record**, **Launch/Kill App**, **GPS Spoof**, **Processes**, **Net Cond**, **Access/UI**) to USB RemoteServiceDiscovery.
