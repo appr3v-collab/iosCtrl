@@ -27,7 +27,7 @@ Before starting manual verification on your Kali Linux workstation:
 | **TC-03** | **Theme Switcher (`Theme`)** | Click **Theme** three times, then close and reopen `./dist/ios-remote`. | Cycles **Dark → Light → Default** and persists the chosen theme across app restarts (`~/.ios_remote_cfg.json`). | [ ] |
 | **TC-04** | **Device Specs (`Specs`)** | Click **Specs**, then test **Export JSON** and **Export Markdown**. | Modal displays model, iOS version, UDID, serial, CPU, and storage; export saves valid `.json` and `.md` files. | [ ] |
 | **TC-05** | **Device Rename (`Rename`)** | Click **Rename**, enter a test name (e.g., `Abbas-Test-iPhone`), and click OK. | Status bar confirms rename (`idevicename`); clicking **Specs** shows the updated device name. | [ ] |
-| **TC-06** | **Wi-Fi Sync (`Wi-Fi Sync` & `Wi-Fi (-n)`)** | Click **Wi-Fi Sync** while connected via USB, unplug USB, keep **Wi-Fi (-n)** checked, and click **Refresh**. | Enables wireless pairing (`idevicepair wifi on`) and rediscovers the iPhone over local Wi-Fi without USB. | [ ] |
+| **TC-06** | **Wi-Fi Sync (`Wi-Fi Sync` & `Wi-Fi (-n)`)** | Click **Wi-Fi Sync** while connected via USB, unplug USB, keep **Wi-Fi (-n)** checked, and click **Refresh**. | Enables wireless pairing (`idevicepair wifi on`) and rediscovers the iPhone via Bonjour (`192.168.x.x (Hostname)`) and executes Specs/Apps/Screenshot directly over Wi-Fi (`--hostname`) without USB. | [ ] |
 | **TC-07** | **iOS 17+ RemoteXPC (`Tunnel`)** | Click **Tunnel** in the top bar and complete the graphical `pkexec` prompt. | Starts `pymobiledevice3 remote tunneld` on `127.0.0.1:49151`; clicking **Tunnel** again reports `"already running"`. | [ ] |
 
 ---

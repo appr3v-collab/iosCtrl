@@ -39,6 +39,26 @@ class IOSCore:
             pass
 
     @staticmethod
+    def is_wifi_ip_target(target):
+        t = (target or "").strip().split()[0]
+        parts = t.split(".")
+        return len(parts) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in parts)
+
+    @staticmethod
+    def parse_avahi_wifi_devices(avahi_out):
+        devices = []
+        seen = set()
+        for line in (avahi_out or "").splitlines():
+            if line.startswith("=;"):
+                cols = line.split(";")
+                if len(cols) >= 8:
+                    host, ip = cols[6].strip(), cols[7].strip()
+                    if IOSCore.is_wifi_ip_target(ip) and ip not in seen:
+                        seen.add(ip)
+                        devices.append(f"{ip} ({host})" if host else ip)
+        return devices
+
+    @staticmethod
     def build_cmd(tool, args, udid=None, use_network=True):
         cmd = [tool]
         if udid and udid != "No iOS devices found":

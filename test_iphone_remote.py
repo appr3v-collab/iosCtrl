@@ -440,6 +440,21 @@ class TestIOSPhoneController(unittest.TestCase):
         self.assertEqual(IOSCore.parse_pymobiledevice3_apps(raw, include_system=False), [("com.example.demo", "com.example.demo (Demo)")])
         self.assertEqual(len(IOSCore.parse_pymobiledevice3_apps(raw, include_system=True)), 2)
 
+
+    def test_avahi_wifi_ip_discovery_and_routing(self):
+        av_sample = "=;wlan0;IPv4;de:1f:a6:8d:8b:ba;_apple-mobdev2._tcp;local;Abbass-iPhone.local;192.168.3.120;32498;\"txt\"\n"
+        self.assertEqual(IOSCore.parse_avahi_wifi_devices(av_sample), ["192.168.3.120 (Abbass-iPhone.local)"])
+        self.assertTrue(IOSCore.is_wifi_ip_target("192.168.3.120 (Abbass-iPhone.local)"))
+
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="ProductVersion: 18.2", stderr="")) as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.run_ios_tool("ideviceinfo", [])
+            cmd = mock_run.call_args[0][0]
+            self.assertIn("--hostname", cmd)
+            self.assertIn("192.168.3.120", cmd)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

@@ -911,10 +911,39 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         self.root.quit()
         self.root.destroy()
 
+    def _pym_cmd_for_wifi_ip(self, tool, args, ip):
+        pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+        if not os.path.exists(pym):
+            pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+        if tool == "ideviceinfo":
+            if "-q" in args and "com.apple.mobile.battery" in args:
+                return [pym, "lockdown", "info", "--hostname", ip, "-k", "BatteryCurrentCapacity"]
+            return [pym, "lockdown", "info", "--hostname", ip]
+        if tool == "ideviceinstaller":
+            if args and args[0] == "list":
+                return [pym, "apps", "list", "--hostname", ip]
+            if len(args) >= 2 and args[0] == "install":
+                return [pym, "apps", "install", "--hostname", ip, args[1]]
+            if len(args) >= 2 and args[0] == "uninstall":
+                return [pym, "apps", "uninstall", "--hostname", ip, args[1]]
+        if tool == "idevicediagnostics" and args:
+            return [pym, "diagnostics", args[0], "--hostname", ip]
+        if tool == "idevicescreenshot" and args:
+            return [pym, "developer", "dvt", "screenshot", "--hostname", ip, args[-1]]
+        if tool == "idevicecrashreport" and args:
+            return [pym, "crash", "pull", "--hostname", ip, args[-1]]
+        if tool == "idevicebackup2" and args:
+            return [pym, "backup2"] + args + ["--hostname", ip]
+        return None
+
     def run_ios_tool(self, tool, args, use_udid=True, callback=None, timeout=12):
         def task():
             udid = self.selected_udid.get() if use_udid else None
-            cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=self.use_wifi.get())
+            if IOSCore.is_wifi_ip_target(udid):
+                ip = udid.split()[0]
+                cmd = self._pym_cmd_for_wifi_ip(tool, args, ip) or IOSCore.build_cmd(tool, args, udid=ip, use_network=True)
+            else:
+                cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=self.use_wifi.get())
             try:
                 res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
                 out = res.stdout.strip() or res.stderr.strip()
@@ -955,6 +984,13 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     for u in IOSCore.parse_pymobiledevice3_usbmux(res.stdout):
                         if u not in udids:
                             udids.append(u)
+                except Exception:
+                    pass
+                try:
+                    av = subprocess.run(["avahi-browse", "-rpt", "_apple-mobdev2._tcp"], capture_output=True, text=True, timeout=4)
+                    for wdev in IOSCore.parse_avahi_wifi_devices(av.stdout):
+                        if wdev not in udids:
+                            udids.append(wdev)
                 except Exception:
                     pass
             def update_ui():
