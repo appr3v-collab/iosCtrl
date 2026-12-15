@@ -2654,7 +2654,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                                 except Exception:
                                     pass
                                 tw.wm_geometry(f"+{e.x_root + 14}+{e.y_root + 18}")
-                                lbl = tk.Label(tw, text=msg, bg="#1e293b", fg="#f8fafc", relief="solid", borderwidth=1, padx=8, pady=4, font=("DejaVu Sans", 9))
+                                lbl = tk.Label(tw, text=ios_ui.translate_tooltip(msg, getattr(self, "ui_lang", "en")), bg="#1e293b", fg="#f8fafc", relief="solid", borderwidth=1, padx=8, pady=4, font=("DejaVu Sans", 9))
                                 lbl.pack()
                                 lbl.bind("<Enter>", _hide)
                                 tw.lift()

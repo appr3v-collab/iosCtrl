@@ -105,6 +105,8 @@ class TestRemainingDialogsAndUi(unittest.TestCase):
         self.assertEqual(self.app.ui_lang, "ar")
         self.assertEqual(self.app.lang_btn_var.get(), "English")
         self.assertEqual(str(self.app.right_col.cget("text")), ios_ui._shape_ar("شاشة الآيفون المباشرة"))
+        if getattr(self.app, "tooltips", []):
+            self.assertEqual(self.app.tooltips[0].text, ios_ui.translate_tooltip(self.app.tooltips[0]._en_tip, "ar"))
         self.app.backup_device_dialog()
         import time; time.sleep(0.02); self.root.update()
         bwin = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
