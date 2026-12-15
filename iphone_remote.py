@@ -1961,6 +1961,11 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     if is_img:
                         try:
                             from PIL import Image, ImageTk
+                            try:
+                                import pillow_heif
+                                pillow_heif.register_heif_opener()
+                            except Exception:
+                                pass
                             im = Image.open(local_fp)
                             im.thumbnail((280, 320))
                             tk_im = ImageTk.PhotoImage(im, master=win)
