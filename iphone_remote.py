@@ -1291,12 +1291,17 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
             udid = self.selected_udid.get()
             cmd = [pym, "diagnostics", "battery", "single"]
-            if udid and udid != "No iOS devices found":
+            if IOSCore.is_wifi_ip_target(udid):
+                cmd.extend(["--mobdev2-host", udid.split()[0]])
+            elif udid and udid != "No iOS devices found":
                 cmd.extend(["--udid", udid])
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
             raw = res.stdout.strip() or res.stderr.strip()
             if res.returncode != 0 or not raw:
-                _, raw = IOSCore.run_sync("ideviceinfo", ["-q", "com.apple.mobile.battery"], udid=udid, use_network=self.use_wifi.get(), timeout=6)
+                _, raw = IOSCore.run_sync("idevicediagnostics", ["diagnostics", "GasGauge"], udid=udid, use_network=self.use_wifi.get(), timeout=6)
+            if not raw or ("CycleCount" not in raw and "DesignCapacity" not in raw):
+                _, b_raw = IOSCore.run_sync("ideviceinfo", ["-q", "com.apple.mobile.battery"], udid=udid, use_network=self.use_wifi.get(), timeout=6)
+                raw = f"{raw}\n{b_raw}" 
             report = IOSCore.parse_battery_health(raw)
             self.root.after(0, lambda: (self.diag_out.delete("1.0", "end"), self.diag_out.insert("1.0", report), self.update_status("Battery health report loaded.")))
         threading.Thread(target=worker, daemon=True).start()

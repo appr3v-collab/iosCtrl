@@ -105,7 +105,15 @@ class IOSCore:
             try:
                 data = json.loads(txt)
                 if isinstance(data, dict):
-                    return {str(k): str(v) for k, v in data.items()}
+                    flat = {}
+                    def _walk(d):
+                        for k, v in d.items():
+                            if isinstance(v, dict):
+                                _walk(v)
+                            else:
+                                flat[str(k)] = str(v)
+                    _walk(data)
+                    return flat
             except Exception:
                 pass
         info = {}
