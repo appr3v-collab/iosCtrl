@@ -2564,29 +2564,47 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         tip_msg = "Enter a path or search query/wildcard (e.g., *.heic, *.mov, *.pdf) and press Enter."
                     if tip_msg:
                         def _bind_tip(w=child, msg=tip_msg):
+                            def _hide(e=None):
+                                tw = getattr(win, "_active_tip", None)
+                                if tw and tw.winfo_exists():
+                                    tw.destroy()
+                                win._active_tip = None
+                                win._active_tip_owner = None
                             def _enter(e):
-                                old_tw = getattr(w, "_mb_tip_win", None)
-                                if old_tw and old_tw.winfo_exists():
-                                    old_tw.destroy()
+                                _hide()
                                 tw = tk.Toplevel(win)
                                 tw.wm_overrideredirect(True)
                                 try:
                                     tw.wm_attributes("-topmost", True)
                                 except Exception:
                                     pass
-                                tw.wm_geometry(f"+{e.x_root + 12}+{e.y_root + 16}")
-                                tk.Label(tw, text=msg, bg="#1e293b", fg="#f8fafc", relief="solid", borderwidth=1, padx=8, pady=4, font=("DejaVu Sans", 9)).pack()
+                                tw.wm_geometry(f"+{e.x_root + 14}+{e.y_root + 18}")
+                                lbl = tk.Label(tw, text=msg, bg="#1e293b", fg="#f8fafc", relief="solid", borderwidth=1, padx=8, pady=4, font=("DejaVu Sans", 9))
+                                lbl.pack()
+                                lbl.bind("<Enter>", _hide)
                                 tw.lift()
-                                w._mb_tip_win = tw
-                            def _leave(e):
-                                tw = getattr(w, "_mb_tip_win", None)
-                                if tw and tw.winfo_exists():
-                                    tw.destroy()
-                                w._mb_tip_win = None
+                                win._active_tip = tw
+                                win._active_tip_owner = w
+                                win.after(4000, _hide)
                             w.bind("<Enter>", _enter, add="+")
-                            w.bind("<Leave>", _leave, add="+")
-                            w.bind("<ButtonPress>", _leave, add="+")
+                            w.bind("<Leave>", _hide, add="+")
+                            w.bind("<ButtonPress>", _hide, add="+")
                         _bind_tip()
+            def _check_tip_bounds(e):
+                owner = getattr(win, "_active_tip_owner", None)
+                tw = getattr(win, "_active_tip", None)
+                if owner and tw and tw.winfo_exists():
+                    try:
+                        wx, wy = owner.winfo_rootx(), owner.winfo_rooty()
+                        ww, wh = owner.winfo_width(), owner.winfo_height()
+                        if not (wx <= e.x_root <= wx + ww and wy <= e.y_root <= wy + wh):
+                            tw.destroy()
+                            win._active_tip = None
+                            win._active_tip_owner = None
+                    except Exception:
+                        pass
+            win.bind("<Motion>", _check_tip_bounds, add="+")
+            win.bind("<FocusOut>", lambda e: getattr(win, "_active_tip", None) and win._active_tip.winfo_exists() and win._active_tip.destroy(), add="+")
         _attach_mb_tips()
         def _attach_mb_tips():
             tips = {
