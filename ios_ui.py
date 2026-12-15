@@ -338,7 +338,7 @@ def apply_user_guide_tooltips(app):
         "Net Cond": "Simulate 3G, Edge, LTE, High Latency DNS, or 100% Packet Loss on the iPhone.",
         "Access / UI": "Toggle iOS Dark/Light Appearance, Bold Text, Reduce Motion, and Contrast.",
         "Export Audit ZIP": "Collect specs, battery health, MDM status, apps, profiles, and crash logs into a timestamped ZIP.",
-        "Media Browser": "Browse, sort, Gallery thumbnail grid, search all folders, preview photos/HEIC/DNG/MOV/DB/PLIST, batch download, upload, and delete over Wi-Fi or USB.",
+        "Media Browser": "Browse, sort, Gallery thumbnail grid, Backup PDFs extractor, search all folders, preview photos/HEIC/DNG/MOV/DB/PLIST, batch download, upload, and delete.",
         "+Sys": "Include system bundle IDs (com.apple.*) when loading installed apps.",
         "Load": "List installed iOS apps via ideviceinstaller.",
         "Launch": "Launch the selected bundle ID on the iPhone (requires Developer Mode).",

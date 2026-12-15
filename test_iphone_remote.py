@@ -883,6 +883,45 @@ class TestIOSPhoneController(unittest.TestCase):
             gwin.destroy()
             win.destroy()
 
+
+    def test_media_browser_backup_pdf_extractor(self):
+        import sqlite3
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        with tempfile.TemporaryDirectory() as bdir, tempfile.TemporaryDirectory() as out_d:
+            udid_dir = os.path.join(bdir, "00008101-TEST")
+            os.makedirs(os.path.join(udid_dir, "ab"), exist_ok=True)
+            fid = "abcdef1234567890"
+            with open(os.path.join(udid_dir, "ab", fid), "wb") as f:
+                f.write(b"%PDF-1.4 TEST_CONTENT")
+            conn = sqlite3.connect(os.path.join(udid_dir, "Manifest.db"))
+            conn.execute("CREATE TABLE Files (fileID TEXT, domain TEXT, relativePath TEXT, flags INT)")
+            conn.execute("INSERT INTO Files VALUES (?, ?, ?, 1)", (fid, "AppDomainGroup-group.com.apple.FileProvider.LocalStorage", "File Provider Storage/Downloads/invoice.pdf"))
+            conn.commit()
+            conn.close()
+
+            with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="", stderr="")), \
+                 patch("iphone_remote.filedialog.askdirectory", side_effect=[bdir, out_d]), \
+                 patch("iphone_remote.threading.Thread") as mock_thr:
+                mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+                self.app.media_browser_dialog()
+                self.root.update()
+                win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+                qbar = win.winfo_children()[1]
+                bak_btn = [b for b in qbar.winfo_children() if str(b.cget("text")) == "Backup PDFs"][0]
+                bak_btn.invoke()
+                self.root.update()
+                bwin = [w for w in win.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+                blst = [w for w in bwin.winfo_children() if isinstance(w, tk.Listbox)][0]
+                self.assertEqual(blst.size(), 1)
+                self.assertIn("invoice.pdf", blst.get(0))
+                blst.selection_set(0)
+                top_b = bwin.winfo_children()[0]
+                ext_btn = [b for b in top_b.winfo_children() if str(b.cget("text")) == "Extract"][0]
+                ext_btn.invoke()
+                self.assertTrue(os.path.exists(os.path.join(out_d, "invoice.pdf")))
+                bwin.destroy()
+                win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

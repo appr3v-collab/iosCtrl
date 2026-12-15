@@ -1767,6 +1767,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             ttk.Button(qbar, text=qpath, width=10, command=lambda qp=qpath: list_dir(qp)).pack(side="left", padx=2)
         ttk.Button(qbar, text="Files App", width=10, command=lambda: (container_var.set("com.apple.DocumentsApp"), list_dir("/"))).pack(side="left", padx=2)
         ttk.Button(qbar, text="Media Root", width=10, command=lambda: (container_var.set("Media (/var/mobile/Media)"), list_dir("/"))).pack(side="left", padx=2)
+        ttk.Button(qbar, text="Backup PDFs", width=11, command=lambda: open_backup_extractor()).pack(side="left", padx=2)
 
         sbar = ttk.Frame(win)
         sbar.pack(fill="x", padx=10, pady=(0, 6))
@@ -1962,6 +1963,70 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     self.update_status(f"Found {len(matches)} matching item(s) across all folders.")
                 self.root.after(0, _fill_search)
             threading.Thread(target=worker, daemon=True).start()
+
+        def open_backup_extractor():
+            bdir = filedialog.askdirectory(title="Select Local iPhone Backup Folder (containing Manifest.db)")
+            if not bdir:
+                return
+            sub_dirs = [os.path.join(bdir, d) for d in os.listdir(bdir) if os.path.exists(os.path.join(bdir, d, "Manifest.db"))]
+            target_b = sub_dirs[0] if sub_dirs else bdir
+            manifest_fp = os.path.join(target_b, "Manifest.db")
+            if not os.path.exists(manifest_fp):
+                self.update_status("No Manifest.db found in selected backup folder.")
+                return
+            bwin = tk.Toplevel(win)
+            bwin.title("iOS Backup File & PDF Extractor (Manifest.db)")
+            bwin.geometry("760x440")
+            q_var = tk.StringVar(value=".pdf")
+            top_b = ttk.Frame(bwin)
+            top_b.pack(fill="x", padx=10, pady=(10, 4))
+            ttk.Label(top_b, text="Filter:").pack(side="left", padx=(0, 4))
+            ttk.Entry(top_b, textvariable=q_var).pack(side="left", fill="x", expand=True, padx=4)
+            blst = tk.Listbox(bwin, selectmode="extended", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#f5f5f5")
+            blst.pack(fill="both", expand=True, padx=10, pady=4)
+            rows_cache = []
+
+            def query_manifest():
+                import sqlite3
+                flt = q_var.get().strip().lower()
+                rows_cache.clear()
+                blst.delete(0, "end")
+                try:
+                    conn = sqlite3.connect(manifest_fp)
+                    cur_m = conn.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags=1")
+                    for fid, dom, rpath in cur_m.fetchall():
+                        if not rpath:
+                            continue
+                        if flt and flt not in rpath.lower() and flt not in (dom or "").lower():
+                            continue
+                        rows_cache.append((fid, dom or "", rpath))
+                        blst.insert("end", f"[{dom}]  {rpath}")
+                    conn.close()
+                    self.update_status(f"Backup Manifest: found {len(rows_cache)} matching file(s).")
+                except Exception as e:
+                    self.update_status(f"Backup Manifest error (encrypted backups require decryption first): {e}")
+
+            def extract_selected():
+                import shutil
+                sel = blst.curselection()
+                if not sel:
+                    self.update_status("Select one or more backup files to extract.")
+                    return
+                out_d = filedialog.askdirectory(title="Select Destination Folder for Extracted Backup Files")
+                if not out_d:
+                    return
+                ok_c = 0
+                for idx_s in sel:
+                    fid, _, rpath = rows_cache[idx_s]
+                    src = os.path.join(target_b, fid[:2], fid)
+                    if os.path.exists(src):
+                        shutil.copy2(src, os.path.join(out_d, os.path.basename(rpath)))
+                        ok_c += 1
+                self.update_status(f"Extracted {ok_c}/{len(sel)} file(s) from backup to {os.path.basename(out_d)}")
+
+            ttk.Button(top_b, text="Search", width=8, command=query_manifest).pack(side="left", padx=2)
+            ttk.Button(top_b, text="Extract", width=8, command=extract_selected).pack(side="left", padx=2)
+            query_manifest()
 
         def open_gallery_view():
             img_items = [
