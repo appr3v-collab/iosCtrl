@@ -1741,17 +1741,36 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
     def media_browser_dialog(self):
         win = tk.Toplevel(self.root)
-        win.title("iOS Wireless Media & File Browser (AFC)")
-        win.geometry("620x400")
-        path_var = tk.StringVar(value="/DCIM")
+        win.title("iOS Universal Media & File Browser (AFC)")
+        win.geometry("820x480")
+        path_var = tk.StringVar(value="/")
+        win._thumb_img = None
 
         top = ttk.Frame(win)
         top.pack(fill="x", padx=10, pady=(10, 4))
         ttk.Label(top, text="Path:").pack(side="left", padx=(0, 4))
         ttk.Entry(top, textvariable=path_var).pack(side="left", fill="x", expand=True, padx=4)
 
-        lst = tk.Listbox(win, font=("DejaVu Sans Mono", 10), bg="#141414", fg="#f5f5f5")
-        lst.pack(fill="both", expand=True, padx=10, pady=4)
+        qbar = ttk.Frame(win)
+        qbar.pack(fill="x", padx=10, pady=(0, 4))
+        for qpath in ("/", "/DCIM", "/Downloads", "/Recordings", "/Books", "/PhotoData"):
+            ttk.Button(qbar, text=qpath, width=11, command=lambda qp=qpath: list_dir(qp)).pack(side="left", padx=2)
+
+        pane = ttk.PanedWindow(win, orient="horizontal")
+        pane.pack(fill="both", expand=True, padx=10, pady=4)
+
+        left_f = ttk.Frame(pane)
+        right_f = ttk.LabelFrame(pane, text="Live Thumbnail & File Preview")
+        pane.add(left_f, weight=3)
+        pane.add(right_f, weight=2)
+
+        lst = tk.Listbox(left_f, font=("DejaVu Sans Mono", 10), bg="#141414", fg="#f5f5f5")
+        lst.pack(fill="both", expand=True)
+
+        thumb_lbl = ttk.Label(right_f, text="Select any photo or file to preview", anchor="center", justify="center")
+        thumb_lbl.pack(fill="both", expand=True, padx=8, pady=8)
+
+        raw_names = []
 
         def _afc_base():
             pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
@@ -1760,6 +1779,20 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             udid = self.selected_udid.get()
             tail = ["--mobdev2-host", udid.split()[0]] if IOSCore.is_wifi_ip_target(udid) else (["--udid", udid] if (udid and udid != "No iOS devices found") else [])
             return pym, tail
+
+        def _tag_entry(name):
+            low = name.lower()
+            if "." not in name:
+                return f"[DIR]  {name}"
+            if low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic")):
+                return f"[IMG]  {name}"
+            if low.endswith((".mov", ".mp4", ".m4v", ".avi")):
+                return f"[VID]  {name}"
+            if low.endswith((".mp3", ".m4a", ".wav", ".aac")):
+                return f"[AUD]  {name}"
+            if low.endswith((".txt", ".json", ".plist", ".xml", ".log", ".csv", ".md", ".pdf")):
+                return f"[DOC]  {name}"
+            return f"[FILE] {name}"
 
         def list_dir(target=None):
             cur = (target or path_var.get() or "/").strip()
@@ -1773,34 +1806,87 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 def _fill():
                     if not win.winfo_exists():
                         return
+                    raw_names.clear()
                     lst.delete(0, "end")
                     if cur != "/":
+                        raw_names.append("..")
                         lst.insert("end", "..")
                     for e in entries:
-                        lst.insert("end", e)
+                        raw_names.append(e)
+                        lst.insert("end", _tag_entry(e))
                     self.update_status(f"AFC listed {len(entries)} item(s) in {cur}")
                 self.root.after(0, _fill)
+            threading.Thread(target=worker, daemon=True).start()
+
+        def preview_selected(evt=None):
+            sel = lst.curselection()
+            if not sel:
+                return
+            name = raw_names[sel[0]]
+            if name == "..":
+                return
+            cur = path_var.get().rstrip("/") or "/"
+            remote_fp = f"{cur}/{name}" if cur != "/" else f"/{name}"
+            low = name.lower()
+            is_img = low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic"))
+            is_txt = low.endswith((".txt", ".json", ".plist", ".xml", ".log", ".csv", ".md"))
+            if not is_img and not is_txt:
+                win._thumb_img = None
+                thumb_lbl.configure(image="", text=f"Selected: {name}\nPath: {remote_fp}\n\n(Double-click if folder, or click Download)")
+                return
+            thumb_lbl.configure(image="", text=f"Loading preview for {name}...")
+            def worker():
+                pym, tail = _afc_base()
+                tmp_dir = tempfile.mkdtemp(prefix="ios_afc_prev_")
+                res = subprocess.run([pym, "afc", "pull", remote_fp, tmp_dir] + tail, capture_output=True, text=True, timeout=15)
+                local_fp = os.path.join(tmp_dir, os.path.basename(name))
+                def _render():
+                    if not win.winfo_exists():
+                        return
+                    if res.returncode != 0 or not os.path.exists(local_fp):
+                        win._thumb_img = None
+                        thumb_lbl.configure(image="", text=f"Preview unavailable for {name}\n(Click Download to save locally)")
+                        return
+                    if is_img:
+                        try:
+                            from PIL import Image, ImageTk
+                            im = Image.open(local_fp)
+                            im.thumbnail((280, 320))
+                            tk_im = ImageTk.PhotoImage(im, master=win)
+                            win._thumb_img = tk_im
+                            thumb_lbl.configure(image=tk_im, text="")
+                            return
+                        except Exception as e:
+                            win._thumb_img = None
+                            thumb_lbl.configure(image="", text=f"Image preview error: {e}")
+                            return
+                    if is_txt:
+                        try:
+                            snippet = open(local_fp, encoding="utf-8", errors="replace").read(1200)
+                            win._thumb_img = None
+                            thumb_lbl.configure(image="", text=snippet or "(Empty file)")
+                        except Exception as e:
+                            thumb_lbl.configure(image="", text=f"Read error: {e}")
+                self.root.after(0, _render)
             threading.Thread(target=worker, daemon=True).start()
 
         def on_open(evt=None):
             sel = lst.curselection()
             if not sel:
                 return
-            name = lst.get(sel[0])
+            name = raw_names[sel[0]]
             cur = path_var.get().rstrip("/") or "/"
             if name == "..":
-                parent = os.path.dirname(cur) or "/"
-                list_dir(parent)
+                list_dir(os.path.dirname(cur) or "/")
             else:
-                nxt = f"{cur}/{name}" if cur != "/" else f"/{name}"
-                list_dir(nxt)
+                list_dir(f"{cur}/{name}" if cur != "/" else f"/{name}")
 
         def pull_selected():
             sel = lst.curselection()
-            if not sel or lst.get(sel[0]) == "..":
+            if not sel or raw_names[sel[0]] == "..":
                 self.update_status("Select a file or folder to download first.")
                 return
-            name = lst.get(sel[0])
+            name = raw_names[sel[0]]
             cur = path_var.get().rstrip("/") or "/"
             remote_fp = f"{cur}/{name}" if cur != "/" else f"/{name}"
             out_dir = filedialog.askdirectory(title=f"Select Destination Folder for {name}")
@@ -1815,11 +1901,11 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     self.update_status(f"AFC pull error: {(res.stderr or res.stdout or 'Failed').strip()}")
             threading.Thread(target=worker, daemon=True).start()
 
+        lst.bind("<<ListboxSelect>>", preview_selected)
         lst.bind("<Double-Button-1>", on_open)
         ttk.Button(top, text="List", width=7, command=list_dir).pack(side="left", padx=2)
         ttk.Button(top, text="Download", width=10, command=pull_selected).pack(side="left", padx=2)
-        list_dir("/DCIM")
-
+        list_dir("/")
 
     def export_full_audit_bundle(self):
         self.update_status("Generating full iOS device audit ZIP...")

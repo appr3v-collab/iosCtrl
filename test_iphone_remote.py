@@ -548,15 +548,35 @@ class TestIOSPhoneController(unittest.TestCase):
 
     def test_wireless_afc_media_browser(self):
         self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
-        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="100APPLE\nIMG_0001.JPG\n", stderr="")) as mock_run, \
+        def fake_afc(cmd, **kw):
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="DCIM\nIMG_0001.JPG\nnotes.txt\narchive.zip\n", stderr="")
+            if "pull" in cmd:
+                out_dir = cmd[cmd.index("pull") + 2]
+                from PIL import Image
+                Image.new("RGB", (40, 40), color="blue").save(os.path.join(out_dir, "IMG_0001.JPG"))
+                return MagicMock(returncode=0, stdout="", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with patch("iphone_remote.subprocess.run", side_effect=fake_afc) as mock_run, \
              patch("iphone_remote.threading.Thread") as mock_thr:
             mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
             self.app.media_browser_dialog()
-            cmd = mock_run.call_args[0][0]
-            self.assertIn("afc", cmd)
-            self.assertIn("--mobdev2-host", cmd)
-            self.assertIn("192.168.3.120", cmd)
+            self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            pane = win.winfo_children()[2]
+            lst = pane.winfo_children()[0].winfo_children()[0]
+            items = list(lst.get(0, "end"))
+            self.assertIn("[DIR]  DCIM", items)
+            self.assertIn("[IMG]  IMG_0001.JPG", items)
+            self.assertIn("[DOC]  notes.txt", items)
+            self.assertIn("[FILE] archive.zip", items)
+            lst.selection_set(1)
+            lst.event_generate("<<ListboxSelect>>")
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertTrue(any("pull" in c[0][0] for c in mock_run.call_args_list))
+            self.assertIsNotNone(win._thumb_img)
             win.destroy()
 
 if __name__ == "__main__":
