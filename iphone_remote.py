@@ -978,7 +978,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         if not os.path.exists(pym):
             pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
         udid = self.selected_udid.get()
-        cmd = [pym, "lockdown", "wifi-connections", "--state", "on"]
+        cmd = [pym, "lockdown", "wifi-connections", "on"]
         if udid and udid != "No iOS devices found":
             cmd.extend(["--udid", udid])
         def worker():
@@ -986,7 +986,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             if res.returncode == 0:
                 self.update_status("Wi-Fi sync enabled! You can unplug USB and click Refresh.")
             else:
-                self.run_ios_tool("idevicesetvalue", ["-d", "com.apple.mobile.wireless_lockdown", "EnableWifiConnections", "true"])
+                err = (res.stderr or res.stdout or "Failed").strip().splitlines()[-1]
+                self.update_status(f"Wi-Fi Sync error: {err}")
         threading.Thread(target=worker, daemon=True).start()
 
     def rename_device_dialog(self):
