@@ -1,3 +1,5 @@
+[![CI — Unit Tests & Coverage](https://github.com)](https://github.com)
+
 # iOS iPhone Controller
 
 Desktop GUI for managing iOS devices on Linux using `libimobiledevice` and `pymobiledevice3`.
