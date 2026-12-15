@@ -455,6 +455,12 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("--mobdev2-host", cmd)
             self.assertIn("192.168.3.120", cmd)
 
+
+    def test_json_device_info_parser(self):
+        parsed = IOSCore.parse_device_info('{"DeviceName": "Abbas WiFi iPhone", "ProductVersion": "18.2"}')
+        self.assertEqual(parsed["DeviceName"], "Abbas WiFi iPhone")
+        self.assertEqual(parsed["ProductVersion"], "18.2")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

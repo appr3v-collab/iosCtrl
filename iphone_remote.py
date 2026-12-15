@@ -1270,7 +1270,10 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.update_status(f"Loaded {len(parsed)} app(s).")
 
         def on_apps(out, rc):
-            parsed = IOSCore.parse_apps_list(out)
+            if (out or "").lstrip().startswith("{"):
+                parsed = IOSCore.parse_pymobiledevice3_apps(out, include_system=self.include_system.get())
+            else:
+                parsed = IOSCore.parse_apps_list(out)
             if parsed:
                 _apply_apps(parsed)
                 return

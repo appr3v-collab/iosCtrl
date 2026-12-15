@@ -100,8 +100,16 @@ class IOSCore:
 
     @staticmethod
     def parse_device_info(raw_text):
+        txt = (raw_text or "").strip()
+        if txt.startswith("{"):
+            try:
+                data = json.loads(txt)
+                if isinstance(data, dict):
+                    return {str(k): str(v) for k, v in data.items()}
+            except Exception:
+                pass
         info = {}
-        for line in raw_text.splitlines():
+        for line in txt.splitlines():
             if ":" in line:
                 k, v = line.split(":", 1)
                 info[k.strip()] = v.strip()
