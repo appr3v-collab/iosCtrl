@@ -1762,7 +1762,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
         qbar = ttk.Frame(win)
         qbar.pack(fill="x", padx=10, pady=(0, 4))
-        for qpath in ("/", "/DCIM", "/Downloads", "/Recordings", "/Books", "/Documents"):
+        for qpath in ("/", "/DCIM", "/Downloads", "/Books", "/Photos", "/Documents"):
             ttk.Button(qbar, text=qpath, width=10, command=lambda qp=qpath: list_dir(qp)).pack(side="left", padx=2)
         ttk.Button(qbar, text="Files App", width=10, command=lambda: (container_var.set("com.apple.DocumentsApp"), list_dir("/"))).pack(side="left", padx=2)
         ttk.Button(qbar, text="Media Root", width=10, command=lambda: (container_var.set("Media (/var/mobile/Media)"), list_dir("/"))).pack(side="left", padx=2)
@@ -1817,6 +1817,9 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         win._list_req_id = 0
         def list_dir(target=None):
             cur = (target or path_var.get() or "/").strip()
+            if cur == "/Documents" and container_var.get().startswith("Media"):
+                self.update_status("Select an app bundle ID in Scope first to browse its /Documents folder.")
+                return
             if not cur.startswith("/"):
                 cur = "/" + cur
             if len(cur) > 1:
@@ -1849,7 +1852,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         raw_names.append(e)
                         lst.insert("end", _tag_entry(e))
                     if res.returncode != 0 and not entries:
-                        err = (res.stderr or res.stdout or "Empty or inaccessible").strip().splitlines()[-1]
+                        lines_err = [l for l in (res.stderr or res.stdout or "").splitlines() if "Run again with -v" not in l and l.strip()]
+                        err = lines_err[-1].strip() if lines_err else "Folder not found in current Scope"
                         self.update_status(f"AFC ({cur}): {err}")
                     else:
                         if cur in ("/Downloads", "/Documents") and not entries and container_var.get().startswith("Media"):
