@@ -1027,6 +1027,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             return [pym, "backup2"] + args + ["--mobdev2-host", ip]
         if tool == "idevicename" and args:
             return [pym, "lockdown", "set-value", "DeviceName", args[0], "--mobdev2-host", ip]
+        if tool == "ideviceprovision" and args:
+            return [pym, "provision", "list", "--mobdev2-host", ip]
         return None
 
     def run_ios_tool(self, tool, args, use_udid=True, callback=None, timeout=12):
@@ -1745,10 +1747,19 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             os.makedirs(audit_dir, exist_ok=True)
             udid = self.selected_udid.get()
             wifi = self.use_wifi.get()
-            _, info_raw = IOSCore.run_sync("ideviceinfo", [], udid=udid, use_network=wifi, timeout=8)
-            _, bat_raw = IOSCore.run_sync("ideviceinfo", ["-q", "com.apple.mobile.battery"], udid=udid, use_network=wifi, timeout=6)
-            _, apps_raw = IOSCore.run_sync("ideviceinstaller", ["list"], udid=udid, use_network=wifi, timeout=10)
-            _, prof_raw = IOSCore.run_sync("ideviceprovision", ["list"], udid=udid, use_network=wifi, timeout=8)
+            def _aud_run(tool, args, to=8):
+                if IOSCore.is_wifi_ip_target(udid):
+                    pym_cmd = self._pym_cmd_for_wifi_ip(tool, args, udid.split()[0])
+                    if pym_cmd:
+                        r = subprocess.run(pym_cmd, capture_output=True, text=True, timeout=to)
+                        return r.returncode, (r.stdout or r.stderr or "").strip()
+                return IOSCore.run_sync(tool, args, udid=udid, use_network=wifi, timeout=to)
+            _, info_raw = _aud_run("ideviceinfo", [], to=8)
+            _, gas_raw = _aud_run("idevicediagnostics", ["diagnostics", "GasGauge"], to=8)
+            _, bat_sub = _aud_run("ideviceinfo", ["-q", "com.apple.mobile.battery"], to=6)
+            bat_raw = f"{gas_raw}\n{bat_sub}"
+            _, apps_raw = _aud_run("ideviceinstaller", ["list"], to=10)
+            _, prof_raw = _aud_run("ideviceprovision", ["list"], to=8)
             with open(os.path.join(audit_dir, "device_info.txt"), "w", encoding="utf-8") as f:
                 f.write(info_raw or "")
             with open(os.path.join(audit_dir, "mdm_activation.txt"), "w", encoding="utf-8") as f:

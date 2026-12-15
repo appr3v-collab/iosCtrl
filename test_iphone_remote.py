@@ -532,6 +532,19 @@ class TestIOSPhoneController(unittest.TestCase):
             cmd = mock_run.call_args[0][0]
             self.assertEqual(cmd[-4:], ["DeviceName", "Abbas-WiFi-Pro", "--mobdev2-host", "192.168.3.120"])
 
+
+    def test_wifi_full_audit_bundle_export(self):
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        with tempfile.TemporaryDirectory() as work_td, \
+             patch("iphone_remote.os.getcwd", return_value=work_td), \
+             patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout='{"DeviceName":"WiFiPhone","CycleCount":500,"DesignCapacity":3600,"NominalChargeCapacity":3100}', stderr="")) as mock_run, \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.export_full_audit_bundle()
+            self.assertTrue(any("--mobdev2-host" in c[0][0] for c in mock_run.call_args_list))
+            zips = [f for f in os.listdir(work_td) if f.startswith("ios_audit_") and f.endswith(".zip")]
+            self.assertEqual(len(zips), 1)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
