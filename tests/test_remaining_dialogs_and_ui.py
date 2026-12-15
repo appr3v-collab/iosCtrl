@@ -98,5 +98,17 @@ class TestRemainingDialogsAndUi(unittest.TestCase):
                 self.app.on_ipa_drop(MagicMock(data="{" + ipa_fp + "}"))
                 self.root.update()
 
+
+    def test_toggle_english_arabic_ui_language(self):
+        self.assertEqual(getattr(self.app, "ui_lang", "en"), "en")
+        self.app.toggle_language()
+        self.assertEqual(self.app.ui_lang, "ar")
+        self.assertEqual(self.app.lang_btn_var.get(), "English")
+        self.assertEqual(str(self.app.right_col.cget("text")), "شاشة الآيفون المباشرة")
+        self.app.toggle_language()
+        self.assertEqual(self.app.ui_lang, "en")
+        self.assertEqual(self.app.lang_btn_var.get(), "العربية")
+        self.assertEqual(str(self.app.right_col.cget("text")), "Live iPhone Screen")
+
 if __name__ == "__main__":
     unittest.main()

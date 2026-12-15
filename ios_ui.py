@@ -15,6 +15,8 @@ def build_ui(app):
     ttk.Button(top, text="Tunnel", width=7, command=app.start_tunneld).pack(side="left", padx=2)
     ttk.Button(top, text="Wi-Fi Sync", width=10, command=app.enable_wifi_sync).pack(side="left", padx=2)
     ttk.Button(top, text="Rename", width=8, command=app.rename_device_dialog).pack(side="left", padx=2)
+    app.lang_btn_var = tk.StringVar(value="العربية" if getattr(app, "ui_lang", "en") == "en" else "English")
+    ttk.Button(top, textvariable=app.lang_btn_var, width=8, command=app.toggle_language).pack(side="right", padx=(4, 0))
     ttk.Button(top, text="Theme", width=7, command=app.toggle_theme).pack(side="right", padx=(4, 0))
     ttk.Label(top, textvariable=app.telemetry_var, font=("DejaVu Sans Mono", 9)).pack(side="right", padx=6)
     app.tunnel_badge_var = tk.StringVar(value="Tunnel: --")
@@ -274,6 +276,105 @@ def build_ui(app):
     if hasattr(app, "device_combo"):
         app.device_combo.bind("<<ComboboxSelected>>", lambda e: app.update_usb_only_button_styles(), add="+")
     app.update_usb_only_button_styles()
+    if getattr(app, "ui_lang", "en") == "ar":
+        apply_ui_language(app, "ar")
+
+
+AR_TRANSLATIONS = {
+    "iPhone:": "الآيفون:",
+    "Refresh": "تحديث",
+    "Wi-Fi (-n)": "واي فاي (-n)",
+    "Trust/Pair": "وثوق / إقران",
+    "Specs": "المواصفات",
+    "Tunnel": "النفق",
+    "Wi-Fi Sync": "مزامنة واي فاي",
+    "Rename": "إعادة تسمية",
+    "Theme": "المظهر",
+    "History": "السجل",
+    "Ready": "جاهز",
+    "Live iPhone Screen": "شاشة الآيفون المباشرة",
+    "Refresh Screen": "تحديث الشاشة",
+    "Save PNG": "حفظ PNG",
+    "Record": "تسجيل",
+    "Auto (1.5s)": "تلقائي (1.5ث)",
+    "Unlock iPhone & click Refresh Screen (Ctrl+P)": "افتح قفل الآيفون واضغط تحديث الشاشة (Ctrl+P)",
+    " Device & Media ": " الجهاز والوسائط ",
+    " Apps & Sideload ": " التطبيقات والتثبيت ",
+    " CLI & Diagnostics ": " الأوامر والتشخيص ",
+    " iOS Syslog ": " سجل النظام ",
+    " Manual ": " الدليل ",
+    "Files, Backups & Inspection": "الملفات والنسخ الاحتياطي والفحص",
+    "Media Browser": "متصفح الوسائط",
+    "Backup": "نسخ احتياطي",
+    "Mount Files": "ربط الملفات",
+    "Unmount": "فصل الملفات",
+    "Crash Logs": "سجلات الأعطال",
+    "Export Audit ZIP": "تصدير تقرير ZIP",
+    "Developer Tunnels, Sensors & Power": "أنفاق المطورين والحساسات والطاقة",
+    "Ports (iproxy)": "المنافذ (iproxy)",
+    "GPS Spoof": "تزييف الموقع GPS",
+    "Processes": "العمليات",
+    "Capture PCAP": "التقاط الشبكة PCAP",
+    "Profiles": "ملفات التعريف",
+    "Web Inspect": "فحص الويب",
+    "Battery": "البطارية",
+    "Net Cond": "محاكي الشبكة",
+    "Access / UI": "تسهيلات الاستخدام",
+    "Sleep": "قفل الشاشة",
+    "Reboot": "إعادة تشغيل",
+    "Shutdown": "إيقاف التشغيل",
+    "iOS App & .IPA Manager": "إدارة التطبيقات وملفات .IPA",
+    "+Sys": "+النظام",
+    "Load": "جلب",
+    "Launch": "تشغيل",
+    "Kill": "إنهاء",
+    "Install .IPA": "تثبيت .IPA",
+    "Uninstall": "إلغاء التثبيت",
+    "Send Push": "إرسال إشعار",
+    "App Icon": "أيقونة التطبيق",
+    "MDM / Activation": "التنشيط و MDM",
+    "Quick Diagnostics & CLI Runner": "التشخيص السريع وتشغيل الأوامر",
+    "Preset:": "أمر جاهز:",
+    "Run": "تشغيل",
+    "+ Macro": "+ اختصار",
+    "Start": "بدء",
+    "Stop": "إيقاف",
+    "Clear": "مسح",
+    "Save": "حفظ",
+    "Search Manual:": "بحث في الدليل:",
+    "Find": "بحث",
+    "Reload": "إعادة تحميل",
+}
+
+
+def apply_ui_language(app, lang="en"):
+    app.ui_lang = lang
+    if hasattr(app, "lang_btn_var"):
+        app.lang_btn_var.set("English" if lang == "ar" else "العربية")
+
+    def _walk(widget):
+        if isinstance(widget, ttk.Notebook):
+            for tab_id in widget.tabs():
+                cur_t = widget.tab(tab_id, "text")
+                en_map = getattr(widget, "_en_tabs", {})
+                if tab_id not in en_map:
+                    en_map[tab_id] = cur_t
+                    widget._en_tabs = en_map
+                base_en = en_map[tab_id]
+                widget.tab(tab_id, text=AR_TRANSLATIONS.get(base_en, base_en) if lang == "ar" else base_en)
+        try:
+            cur_txt = str(widget.cget("text"))
+            if cur_txt:
+                if not hasattr(widget, "_en_text"):
+                    widget._en_text = cur_txt
+                base_en = widget._en_text
+                widget.configure(text=AR_TRANSLATIONS.get(base_en, base_en) if lang == "ar" else base_en)
+        except Exception:
+            pass
+        for ch in widget.winfo_children():
+            _walk(ch)
+
+    _walk(app.root)
 
 def attach_wifi_sync_controls(app, parent):
     import tkinter as tk

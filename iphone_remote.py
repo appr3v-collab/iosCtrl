@@ -577,6 +577,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
     def save_config(self):
         self.core.save_config({
             "theme": self.theme_mode,
+                "ui_lang": getattr(self, "ui_lang", "en"),
             "sash_pos": self.sash_pos,
             "macros": self.custom_macros,
         })
@@ -610,6 +611,12 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 btn.configure(style=tun_style)
             except Exception:
                 pass
+
+    def toggle_language(self):
+        nxt = "ar" if getattr(self, "ui_lang", "en") == "en" else "en"
+        ios_ui.apply_ui_language(self, nxt)
+        self.save_config()
+        self.update_status("تم تحويل الواجهة إلى العربية." if nxt == "ar" else "Switched UI language to English.")
 
     def toggle_theme(self):
         order = ["dark", "light", "default"] if HAS_SV_TTK else ["default"]
