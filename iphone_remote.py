@@ -1,3 +1,4 @@
+import zipfile
 import io
 import os
 import subprocess
@@ -961,6 +962,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
     def poll_telemetry(self):
         if self.is_closing:
             return
+        self.refresh_tunnel_badge()
         udid = self.selected_udid.get()
         if udid and udid != "No iOS devices found":
             def on_bat(out, rc):
@@ -1334,7 +1336,38 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
     def pull_crash_logs(self):
         out_dir = os.path.join(os.getcwd(), "ios_crash_logs")
         os.makedirs(out_dir, exist_ok=True)
-        self.run_ios_tool("idevicecrashreport", ["-e", out_dir], timeout=25)
+        self.run_ios_tool("idevicecrashreport", ["-e", out_dir], callback=lambda *_: self.crash_logs_viewer_dialog(out_dir), timeout=25)
+
+    def crash_logs_viewer_dialog(self, out_dir):
+        win = tk.Toplevel(self.root)
+        win.title("iOS Crash Logs Viewer")
+        win.geometry("680x380")
+        pane = ttk.PanedWindow(win, orient="horizontal")
+        pane.pack(fill="both", expand=True, padx=8, pady=8)
+        lst = tk.Listbox(pane, width=28, font=("DejaVu Sans Mono", 9), bg="#1e1e1e", fg="#f5f5f5")
+        view = tk.Text(pane, wrap="word", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#ff6b6b", padx=8, pady=8)
+        pane.add(lst, weight=1)
+        pane.add(view, weight=3)
+        files = sorted([f for f in os.listdir(out_dir) if f.endswith((".ips", ".crash", ".log"))]) if os.path.exists(out_dir) else []
+        for fn in files:
+            lst.insert("end", fn)
+        if not files:
+            lst.insert("end", "(No crash logs found)")
+
+        def on_sel(evt=None):
+            sel = lst.curselection()
+            if not sel or sel[0] >= len(files):
+                return
+            fp = os.path.join(out_dir, files[sel[0]])
+            with open(fp, encoding="utf-8", errors="replace") as f:
+                summary = IOSCore.summarize_crash_log(f.read(), files[sel[0]])
+            view.delete("1.0", "end")
+            view.insert("1.0", summary)
+
+        lst.bind("<<ListboxSelect>>", on_sel)
+        if files:
+            lst.selection_set(0)
+            on_sel()
 
     def run_shell_diag(self, override=None):
         raw = (override or self.custom_cmd_var.get()).strip()
@@ -1437,11 +1470,74 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ttk.Button(btns, text="Play GPX", command=play_gpx).pack(side="left", padx=4)
         ttk.Button(btns, text="Reset Real GPS", command=clear_loc).pack(side="left", padx=4)
 
+    def refresh_tunnel_badge(self):
+        if not hasattr(self, "tunnel_badge_var"):
+            return
+        up = IOSCore.is_tunneld_running()
+        self.tunnel_badge_var.set("Tunnel: ON" if up else "Tunnel: OFF")
+        if hasattr(self, "tunnel_badge_lbl"):
+            self.tunnel_badge_lbl.configure(foreground="#51cf66" if up else "#ff6b6b")
+
     def backup_device_dialog(self):
-        out_dir = filedialog.askdirectory(title="Select Backup Destination Folder")
-        if out_dir:
-            self.update_status(f"Starting iOS backup to {os.path.basename(out_dir)}...")
-            self.run_ios_tool("idevicebackup2", ["backup", "--full", out_dir], timeout=300)
+        win = tk.Toplevel(self.root)
+        win.title("iOS Backup, Encryption & Restore Manager")
+        win.geometry("430x210")
+        win.resizable(False, False)
+
+        def do_backup():
+            out_dir = filedialog.askdirectory(title="Select Backup Destination Folder")
+            if out_dir:
+                self.update_status(f"Starting iOS backup to {os.path.basename(out_dir)}...")
+                self.run_ios_tool("idevicebackup2", ["backup", "--full", out_dir], timeout=300)
+
+        def do_restore():
+            src_dir = filedialog.askdirectory(title="Select Existing iOS Backup Folder to Restore")
+            if src_dir and messagebox.askyesno("Confirm Restore", f"Restore backup from:\n{src_dir}\n\nDevice will reboot after restore."):
+                self.run_ios_tool("idevicebackup2", ["restore", "--system", "--settings", src_dir], timeout=300)
+
+        def set_enc(enable):
+            pw = simpledialog.askstring("Backup Encryption", "Enter backup encryption password:", show="*", parent=win)
+            if pw:
+                mode = "on" if enable else "off"
+                self.run_ios_tool("idevicebackup2", ["encryption", mode, pw], timeout=20)
+
+        grid = ttk.Frame(win)
+        grid.pack(fill="both", expand=True, padx=14, pady=14)
+        for c in range(2):
+            grid.columnconfigure(c, weight=1, uniform="bk")
+        ttk.Button(grid, text="Run Full Backup", command=do_backup).grid(row=0, column=0, sticky="ew", padx=4, pady=6)
+        ttk.Button(grid, text="Restore Backup", command=do_restore).grid(row=0, column=1, sticky="ew", padx=4, pady=6)
+        ttk.Button(grid, text="Enable Encryption", command=lambda: set_enc(True)).grid(row=1, column=0, sticky="ew", padx=4, pady=6)
+        ttk.Button(grid, text="Disable Encryption", command=lambda: set_enc(False)).grid(row=1, column=1, sticky="ew", padx=4, pady=6)
+
+    def export_full_audit_bundle(self):
+        self.update_status("Generating full iOS device audit ZIP...")
+        def worker():
+            ts = int(time.time())
+            audit_dir = os.path.join(tempfile.gettempdir(), f"ios_audit_{ts}")
+            os.makedirs(audit_dir, exist_ok=True)
+            udid = self.selected_udid.get()
+            wifi = self.use_wifi.get()
+            _, info_raw = IOSCore.run_sync("ideviceinfo", [], udid=udid, use_network=wifi, timeout=8)
+            _, bat_raw = IOSCore.run_sync("ideviceinfo", ["-q", "com.apple.mobile.battery"], udid=udid, use_network=wifi, timeout=6)
+            _, apps_raw = IOSCore.run_sync("ideviceinstaller", ["list"], udid=udid, use_network=wifi, timeout=10)
+            _, prof_raw = IOSCore.run_sync("ideviceprovision", ["list"], udid=udid, use_network=wifi, timeout=8)
+            with open(os.path.join(audit_dir, "device_info.txt"), "w", encoding="utf-8") as f:
+                f.write(info_raw or "")
+            with open(os.path.join(audit_dir, "mdm_activation.txt"), "w", encoding="utf-8") as f:
+                f.write(IOSCore.parse_activation_mdm(info_raw))
+            with open(os.path.join(audit_dir, "battery_health.txt"), "w", encoding="utf-8") as f:
+                f.write(IOSCore.parse_battery_health(bat_raw))
+            with open(os.path.join(audit_dir, "installed_apps.txt"), "w", encoding="utf-8") as f:
+                f.write(apps_raw or "")
+            with open(os.path.join(audit_dir, "provisioning_profiles.txt"), "w", encoding="utf-8") as f:
+                f.write(prof_raw or "")
+            zip_out = os.path.join(os.getcwd(), f"ios_audit_{ts}.zip")
+            with zipfile.ZipFile(zip_out, "w", zipfile.ZIP_DEFLATED) as zf:
+                for fn in os.listdir(audit_dir):
+                    zf.write(os.path.join(audit_dir, fn), arcname=fn)
+            self.update_status(f"Saved full audit bundle: {os.path.basename(zip_out)}")
+        threading.Thread(target=worker, daemon=True).start()
 
 if __name__ == "__main__":
     root = tk.Tk()

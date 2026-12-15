@@ -115,6 +115,25 @@ class IOSCore:
         return profiles
 
     @staticmethod
+    def summarize_crash_log(raw_text, filename=""):
+        lines = [ln.strip() for ln in (raw_text or "").splitlines() if ln.strip()]
+        if not lines:
+            return f"File: {filename}\n(Empty crash report)"
+        if lines[0].startswith("{"):
+            try:
+                hdr = json.loads(lines[0])
+                proc = hdr.get("app_name") or hdr.get("procName") or "Unknown"
+                bug = hdr.get("bug_type", "?")
+                os_v = hdr.get("os_version", "?")
+                ts = hdr.get("timestamp", "?")
+                return f"File: {filename}\nProcess: {proc} | Bug Type: {bug}\niOS: {os_v} | Time: {ts}\n" + "-" * 48 + "\n" + "\n".join(lines[1:25])
+            except Exception:
+                pass
+        hits = [ln for ln in lines if any(ln.startswith(k) for k in ("Process:", "Identifier:", "Exception Type:", "Exception Codes:", "Termination Reason:", "Triggered by Thread:"))]
+        summary = "\n".join(hits) if hits else "\n".join(lines[:15])
+        return f"File: {filename}\n" + summary + "\n" + "-" * 48 + "\n" + "\n".join(lines[:35])
+
+    @staticmethod
     def parse_battery_health(raw_text):
         info = IOSCore.parse_device_info(raw_text)
         cycles = info.get("CycleCount", info.get("BatteryCycleCount", "Unknown"))

@@ -76,3 +76,14 @@ Before starting manual verification on your Kali Linux workstation:
 | **TC-31** | **Custom CLI Macros (`+ Macro`)** | Type `ideviceinfo -k ProductVersion`, click **+ Macro**, name it `iOS Ver`, click the new button, then right-click it. | Saves button to `~/.ios_remote_cfg.json`, runs the command on left-click, and removes the button on right-click. | [ ] |
 | **TC-32** | **Live Syslog (`iOS Syslog` Tab)** | Switch to **iOS Syslog**, type `SpringBoard` in the filter box, click **Start**, then click **Stop** and **Clear**. | Streams matching real-time iOS logs in green monospace text, stops cleanly, and clears on demand. | [ ] |
 | TC-33 | Clean Exit Lifecycle | Close the iosCtrl window via the title-bar X while syslog/preview are active. | Window closes once without reopening, unmounts ~/ios_mount, terminates child processes, and exits with code 0. | [ ] |
+
+---
+
+## 6. Advanced Audit, Encrypted Backup & Crash Viewer Verification
+
+| Test ID | Feature / Button | Action to Perform | Expected Result | Pass / Fail |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-34** | **Live `Tunnel: ON/OFF` Badge** | Observe the top-right status badge before and after clicking **Tunnel**. | Displays **Tunnel: OFF** (red) when `tunneld` is stopped and switches to **Tunnel: ON** (green) once `127.0.0.1:49151` is active. | [ ] |
+| **TC-35** | **Encrypted Backup & Restore (`Backup`)** | Click **Backup**, test **Enable Encryption** (enter password), **Run Full Backup**, and verify **Restore Backup** confirmation prompt. | Executes `idevicebackup2 encryption on <pw>` and creates an encrypted backup archive containing Keychain & Health data. | [ ] |
+| **TC-36** | **In-App Crash Viewer (`Crash Logs`)** | Click **Crash Logs** and select a `.ips` or `.crash` entry in the left listbox of the viewer modal. | Displays parsed process name, iOS version, bug type, and exception stack trace in the right pane. | [ ] |
+| **TC-37** | **1-Click Audit Bundle (`Export Audit ZIP`)** | Click **Export Audit ZIP** and inspect the generated `./ios_audit_<timestamp>.zip`. | Creates a valid ZIP archive containing `device_info.txt`, `mdm_activation.txt`, `battery_health.txt`, `installed_apps.txt`, and `provisioning_profiles.txt`. | [ ] |

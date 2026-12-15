@@ -81,7 +81,10 @@ class TestIOSPhoneController(unittest.TestCase):
         with patch("iphone_remote.filedialog.askdirectory", return_value="/tmp/ios_bak"), \
              patch.object(self.app, "run_ios_tool") as mock_tool:
             self.app.backup_device_dialog()
+            bwin = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            bwin.winfo_children()[0].winfo_children()[0].invoke()
             mock_tool.assert_called_once_with("idevicebackup2", ["backup", "--full", "/tmp/ios_bak"], timeout=300)
+            bwin.destroy()
 
 
     def test_tunneld_check_and_launch(self):
@@ -380,6 +383,49 @@ class TestIOSPhoneController(unittest.TestCase):
         self.assertTrue(any("RemoteXPC tunneld" in t for t in tip_texts))
         self.assertTrue(any("ifuse" in t for t in tip_texts))
         self.assertTrue(any("screen-recording" in t for t in tip_texts))
+
+
+    def test_audit_zip_crash_viewer_and_encrypted_backup(self):
+        # Tunnel badge ON/OFF
+        with patch("ios_core.IOSCore.is_tunneld_running", return_value=True):
+            self.app.refresh_tunnel_badge()
+            self.assertEqual(self.app.tunnel_badge_var.get(), "Tunnel: ON")
+
+        # Crash log summary & viewer
+        ips_sample = '{"app_name":"MyApp","bug_type":"309","os_version":"iPhone OS 18.2","timestamp":"2026-12-15"}\nException Type: EXC_BAD_ACCESS'
+        summ = IOSCore.summarize_crash_log(ips_sample, "MyApp-2026.ips")
+        self.assertIn("MyApp", summ)
+        self.assertIn("EXC_BAD_ACCESS", summ)
+
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "MyApp-2026.ips"), "w", encoding="utf-8") as cf:
+                cf.write(ips_sample)
+            self.app.crash_logs_viewer_dialog(td)
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            win.destroy()
+
+        # Backup, Encryption & Restore manager
+        with patch("iphone_remote.filedialog.askdirectory", return_value="/tmp/bak_dir"), \
+             patch("iphone_remote.simpledialog.askstring", return_value="SecretPass123"), \
+             patch.object(self.app, "run_ios_tool") as mock_tool:
+            self.app.backup_device_dialog()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            btns = win.winfo_children()[0].winfo_children()
+            btns[0].invoke()
+            self.assertEqual(mock_tool.call_args[0][1][:2], ["backup", "--full"])
+            btns[2].invoke()
+            self.assertEqual(mock_tool.call_args[0][1], ["encryption", "on", "SecretPass123"])
+            win.destroy()
+
+        # Full Audit ZIP bundle
+        with tempfile.TemporaryDirectory() as work_td, \
+             patch("iphone_remote.os.getcwd", return_value=work_td), \
+             patch("iphone_remote.IOSCore.run_sync", return_value=(0, "DeviceName: TestPhone\nCycleCount: 100")), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.export_full_audit_bundle()
+            zips = [f for f in os.listdir(work_td) if f.startswith("ios_audit_") and f.endswith(".zip")]
+            self.assertEqual(len(zips), 1)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

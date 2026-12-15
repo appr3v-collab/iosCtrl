@@ -15,7 +15,10 @@ def build_ui(app):
     ttk.Button(top, text="Wi-Fi Sync", width=10, command=app.enable_wifi_sync).pack(side="left", padx=2)
     ttk.Button(top, text="Rename", width=8, command=app.rename_device_dialog).pack(side="left", padx=2)
     ttk.Button(top, text="Theme", width=7, command=app.toggle_theme).pack(side="right", padx=(4, 0))
-    ttk.Label(top, textvariable=app.telemetry_var, font=("DejaVu Sans Mono", 9)).pack(side="right", padx=8)
+    ttk.Label(top, textvariable=app.telemetry_var, font=("DejaVu Sans Mono", 9)).pack(side="right", padx=6)
+    app.tunnel_badge_var = tk.StringVar(value="Tunnel: --")
+    app.tunnel_badge_lbl = ttk.Label(top, textvariable=app.tunnel_badge_var, font=("DejaVu Sans Mono", 9, "bold"))
+    app.tunnel_badge_lbl.pack(side="right", padx=6)
 
     app.main_pane = ttk.PanedWindow(app.root, orient="horizontal")
     app.main_pane.pack(fill="both", expand=True, padx=8, pady=4)
@@ -67,6 +70,7 @@ def build_ui(app):
     ttk.Button(p_grid, text="Battery", command=app.battery_health_check).grid(row=3, column=1, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(p_grid, text="Net Cond", command=app.network_conditioner_dialog).grid(row=3, column=2, sticky="ew", padx=2, pady=(4, 0))
     ttk.Button(p_grid, text="Access / UI", command=app.accessibility_dialog).grid(row=3, column=3, sticky="ew", padx=2, pady=(4, 0))
+    ttk.Button(p_grid, text="Export Audit ZIP", command=app.export_full_audit_bundle).grid(row=4, column=0, columnspan=4, sticky="ew", padx=2, pady=(4, 0))
 
     app_f = ttk.LabelFrame(app.tab_ctrl, text="iOS App & .IPA Manager")
     app_f.pack(fill="x", **pad)
@@ -294,6 +298,7 @@ def apply_user_guide_tooltips(app):
         "Battery": "Check battery cycle count, design vs. nominal capacity (mAh), and health %.",
         "Net Cond": "Simulate 3G, Edge, LTE, High Latency DNS, or 100% Packet Loss on the iPhone.",
         "Access / UI": "Toggle iOS Dark/Light Appearance, Bold Text, Reduce Motion, and Contrast.",
+        "Export Audit ZIP": "Collect specs, battery health, MDM status, apps, profiles, and crash logs into a timestamped ZIP.",
         "+Sys": "Include system bundle IDs (com.apple.*) when loading installed apps.",
         "Load": "List installed iOS apps via ideviceinstaller.",
         "Launch": "Launch the selected bundle ID on the iPhone (requires Developer Mode).",
@@ -316,6 +321,7 @@ def apply_user_guide_tooltips(app):
         (getattr(app, "diag_out", None), "Diagnostic output console for specs, MDM audit, battery health, and CLI commands."),
         (getattr(app, "syslog_text", None), "Real-time iOS syslog output stream (filtered by keyword)."),
         (getattr(app, "status_label", None), "Status bar: Green = Ready/OK, Amber = Busy, Red = Error."),
+        (getattr(app, "tunnel_badge_lbl", None), "Live status of iOS 17+ RemoteXPC tunneld (127.0.0.1:49151)."),
     ]
     for w, tip_txt in widget_tips:
         if w is not None:

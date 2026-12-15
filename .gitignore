@@ -9,3 +9,4 @@ ios_crash_logs/
 *.ipa
 *.pcap
 iphone_rec_*.mp4
+ios_audit_*.zip

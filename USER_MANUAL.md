@@ -64,3 +64,9 @@ Run the application and test suite using the project virtual environment:
 - **[Battery Health]:** Queries battery cycle count, design capacity vs. nominal full-charge capacity (mAh), and calculated battery health percentage (`pymobiledevice3 diagnostics battery single`).
 - **[Access / UI] (Accessibility & Appearance Overrides):** Remotely toggles iOS Dark/Light Appearance, Bold Text, Reduce Motion, and Increase Contrast (`pymobiledevice3 developer dvt accessibility`).
 - **[Net Cond] (Network Link Conditioner):** Simulates 3G, Edge, LTE, High Latency DNS, or 100% Packet Loss directly on the iPhone (`pymobiledevice3 developer dvt network-conditioner`) to test app resilience under weak connections.
+
+## 8. Live Tunnel Badge, Encrypted Backup/Restore, Crash Viewer & Full Audit ZIP
+- **Live `Tunnel: ON / OFF` Badge:** Automatically checks `127.0.0.1:49151` during telemetry polling so you can verify at a glance whether iOS 17+ RemoteXPC services are active.
+- **[Backup] (Backup, Encryption & Restore Manager):** Run full backups (`idevicebackup2 backup --full`), enable/disable backup password encryption (`idevicebackup2 encryption on/off`, required to include Keychain & Health data), or restore an existing backup archive.
+- **[Crash Logs] (In-App Crash Viewer):** Pulls `.ips` / `.crash` files into `./ios_crash_logs/` and opens an interactive split-pane viewer highlighting the crashed process, bug type, and exception details.
+- **[Export Audit ZIP]:** Collects `device_info.txt`, `mdm_activation.txt`, `battery_health.txt`, `installed_apps.txt`, and `provisioning_profiles.txt` into a single timestamped `./ios_audit_<timestamp>.zip`.
