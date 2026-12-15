@@ -3197,9 +3197,9 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                             w.unbind("<Enter>")
                             w.unbind("<Leave>")
                             w.unbind("<ButtonPress>")
-                            w.bind("<Enter>", lambda e: (_enter(e), "break")[1])
-                            w.bind("<Leave>", lambda e: (_hide(e), "break")[1])
-                            w.bind("<ButtonPress>", lambda e: (_hide(e), "break")[1])
+                            w.bind("<Enter>", _enter, add="+")
+                            w.bind("<Leave>", _hide, add="+")
+                            w.bind("<ButtonPress>", _hide, add="+")
                         _bind_tip()
             def _check_tip_bounds(e):
                 owner = getattr(win, "_active_tip_owner", None)
