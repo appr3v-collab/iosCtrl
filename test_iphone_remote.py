@@ -642,6 +642,39 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertIn("Binary / Media Preview", str(thumb_lbl.cget("text")))
             win.destroy()
 
+
+    def test_media_browser_heic_thumbnail_preview(self):
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+        self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
+        def fake_afc(cmd, **kw):
+            if "ls" in cmd:
+                return MagicMock(returncode=0, stdout="IMG_0854.HEIC\n", stderr="")
+            if "-c" in cmd:
+                return MagicMock(returncode=0, stdout='{"st_size": "1048576", "st_ifmt": "S_IFREG"}', stderr="")
+            if "pull" in cmd:
+                out_dir = cmd[cmd.index("pull") + 2]
+                from PIL import Image
+                Image.new("RGB", (64, 64), color="green").save(os.path.join(out_dir, "IMG_0854.HEIC"), format="HEIF")
+                return MagicMock(returncode=0, stdout="", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        with patch("iphone_remote.subprocess.run", side_effect=fake_afc), \
+             patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, daemon=True: MagicMock(start=target)
+            self.app.media_browser_dialog()
+            self.root.update()
+            win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            pane = win.winfo_children()[2]
+            lst = pane.winfo_children()[0].winfo_children()[0]
+            items = list(lst.get(0, "end"))
+            lst.selection_set(items.index("[IMG]  IMG_0854.HEIC"))
+            lst.event_generate("<<ListboxSelect>>")
+            self.root.update_idletasks()
+            self.root.update()
+            self.assertIsNotNone(win._thumb_img)
+            win.destroy()
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

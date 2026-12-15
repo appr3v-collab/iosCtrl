@@ -4,3 +4,4 @@ pymobiledevice3
 pyinstaller
 coverage
 tkinterdnd2
+pillow-heif
