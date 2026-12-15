@@ -1754,11 +1754,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         top = ttk.Frame(win)
         top.pack(fill="x", padx=10, pady=(10, 4))
         ttk.Label(top, text="Scope:").pack(side="left", padx=(0, 4))
-        scope_cb = ttk.Combobox(top, textvariable=container_var, width=26, values=[
-            "Media (/var/mobile/Media)",
-            "com.apple.DocumentsApp",
-            "com.apple.mobilesafari",
-        ])
+        loaded_bids = [b for b in getattr(self, "all_apps", []) if not b.startswith("com.apple.")]
+        scope_cb = ttk.Combobox(top, textvariable=container_var, width=26, values=["Media (/var/mobile/Media)"] + loaded_bids[:40])
         scope_cb.pack(side="left", padx=(0, 6))
         ttk.Label(top, text="Path:").pack(side="left", padx=(0, 4))
         ttk.Entry(top, textvariable=path_var).pack(side="left", fill="x", expand=True, padx=4)
@@ -1850,7 +1847,10 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         err = (res.stderr or res.stdout or "Empty or inaccessible").strip().splitlines()[-1]
                         self.update_status(f"AFC ({cur}): {err}")
                     else:
-                        self.update_status(f"AFC listed {len(entries)} item(s) in {cur}")
+                        if cur == "/Downloads" and not entries and container_var.get().startswith("Media"):
+                            self.update_status("AFC /Downloads is empty (Safari/Files downloads are sandboxed; use Backup or select a file-sharing app in Scope).")
+                        else:
+                            self.update_status(f"AFC listed {len(entries)} item(s) in {cur}")
                 self.root.after(0, _fill)
             threading.Thread(target=worker, daemon=True).start()
 
