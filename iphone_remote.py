@@ -3188,9 +3188,12 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                                 win._active_tip = tw
                                 win._active_tip_owner = w
                                 win.after(4000, _hide)
-                            w.bind("<Enter>", _enter, add="+")
-                            w.bind("<Leave>", _hide, add="+")
-                            w.bind("<ButtonPress>", _hide, add="+")
+                            w.unbind("<Enter>")
+                            w.unbind("<Leave>")
+                            w.unbind("<ButtonPress>")
+                            w.bind("<Enter>", _enter)
+                            w.bind("<Leave>", _hide)
+                            w.bind("<ButtonPress>", _hide)
                         _bind_tip()
             def _check_tip_bounds(e):
                 owner = getattr(win, "_active_tip_owner", None)
