@@ -551,8 +551,8 @@ class TestIOSPhoneController(unittest.TestCase):
         def fake_afc(cmd, **kw):
             if "ls" in cmd:
                 return MagicMock(returncode=0, stdout="DCIM\nIMG_0001.JPG\nnotes.txt\narchive.zip\n", stderr="")
-            if "stat" in cmd:
-                return MagicMock(returncode=0, stdout='{"st_size": 204800, "st_ifmt": "S_IFREG", "st_birthtime": "2026-12-15 10:00:00", "st_mtime": "2026-12-15 10:05:00"}', stderr="")
+            if "-c" in cmd:
+                return MagicMock(returncode=0, stdout='{"st_size": "204800", "st_ifmt": "S_IFREG", "st_birthtime": "2026-12-15 10:00:00", "st_mtime": "2026-12-15 10:05:00", "st_blocks": "400"}', stderr="")
             if "pull" in cmd:
                 out_dir = cmd[cmd.index("pull") + 2]
                 from PIL import Image
@@ -578,7 +578,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update_idletasks()
             self.root.update()
             self.assertTrue(any("pull" in c[0][0] for c in mock_run.call_args_list))
-            self.assertTrue(any("stat" in c[0][0] for c in mock_run.call_args_list))
+            self.assertTrue(any("-c" in c[0][0] for c in mock_run.call_args_list))
             info_box = pane.winfo_children()[1].winfo_children()[1]
             self.assertIn("200.0 KB", info_box.get("1.0", "end"))
             self.assertIsNotNone(win._thumb_img)

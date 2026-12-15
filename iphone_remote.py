@@ -1839,42 +1839,45 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 self.root.after(0, _fill)
             threading.Thread(target=worker, daemon=True).start()
 
-        def _format_afc_stat(name, remote_fp, raw_stat):
+        def _format_afc_stat(name, remote_fp, stat_dict, extra_lines=None):
             lines = [f"Name: {name}", f"Path: {remote_fp}"]
-            raw_s = (raw_stat or "").strip()
+            if isinstance(stat_dict, dict):
+                sz_raw = stat_dict.get("st_size")
+                if sz_raw is not None and str(sz_raw).isdigit():
+                    sz = int(sz_raw)
+                    human = f"{sz / (1024*1024):.2f} MB" if sz >= 1024*1024 else (f"{sz / 1024:.1f} KB" if sz >= 1024 else f"{sz} B")
+                    lines.append(f"Size: {human} ({sz:,} bytes)")
+                for k, label in (("st_ifmt", "Kind"), ("st_birthtime", "Created"), ("st_mtime", "Modified"), ("st_blocks", "Blocks"), ("st_nlink", "Links")):
+                    if k in stat_dict and stat_dict[k] is not None:
+                        lines.append(f"{label}: {stat_dict[k]}")
+            for ex in (extra_lines or []):
+                lines.append(ex)
+            return "\n".join(lines)
+
+        def _query_afc_stat(remote_fp):
+            pym, _ = _afc_base()
+            py_exe = os.path.join(os.path.dirname(pym), "python")
+            if not os.path.exists(py_exe):
+                py_exe = sys.executable
+            udid = self.selected_udid.get()
+            is_wifi = IOSCore.is_wifi_ip_target(udid)
+            target = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
+            code = (
+                "import json, sys; "
+                "from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp; "
+                "from pymobiledevice3.services.afc import AfcService; "
+                "ld = create_using_tcp(sys.argv[2]) if sys.argv[1] == 'wifi' else create_using_usbmux(serial=sys.argv[2] or None); "
+                "st = AfcService(ld).stat(sys.argv[3]); "
+                "print(json.dumps({k: str(v) for k, v in st.items()}))"
+            )
+            res = subprocess.run([py_exe, "-c", code, "wifi" if is_wifi else "usb", target, remote_fp], capture_output=True, text=True, timeout=8)
+            raw_s = (res.stdout or "").strip()
             if raw_s.startswith("{"):
                 try:
-                    d = json.loads(raw_s)
-                    if isinstance(d, dict):
-                        if "st_size" in d and str(d["st_size"]).isdigit():
-                            sz = int(d["st_size"])
-                            human = f"{sz / (1024*1024):.2f} MB" if sz >= 1024*1024 else (f"{sz / 1024:.1f} KB" if sz >= 1024 else f"{sz} B")
-                            lines.append(f"Size: {human} ({sz:,} bytes)")
-                        if "st_ifmt" in d:
-                            lines.append(f"Kind: {d['st_ifmt']}")
-                        if "st_birthtime" in d:
-                            lines.append(f"Created:  {d['st_birthtime']}")
-                        if "st_mtime" in d:
-                            lines.append(f"Modified: {d['st_mtime']}")
-                        return "\n".join(lines)
+                    return json.loads(raw_s)
                 except Exception:
                     pass
-            for ln in raw_s.splitlines():
-                s = ln.strip().strip("{}").strip(",")
-                if ":" in s:
-                    k, v = [x.strip().strip('"') for x in s.split(":", 1)]
-                    if k in ("st_size", "st_ifmt", "st_birthtime", "st_mtime", "st_blocks"):
-                        if k == "st_size" and v.isdigit():
-                            sz = int(v)
-                            human = f"{sz / (1024*1024):.2f} MB" if sz >= 1024*1024 else (f"{sz / 1024:.1f} KB" if sz >= 1024 else f"{sz} B")
-                            lines.append(f"Size: {human} ({sz:,} bytes)")
-                        elif k == "st_ifmt":
-                            lines.append(f"Kind: {v}")
-                        elif k == "st_birthtime":
-                            lines.append(f"Created:  {v}")
-                        elif k == "st_mtime":
-                            lines.append(f"Modified: {v}")
-            return "\n".join(lines)
+            return {}
 
         def preview_selected(evt=None):
             sel = lst.curselection()
@@ -1888,11 +1891,12 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             low = name.lower()
             is_img = low.endswith((".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic"))
             is_txt = low.endswith((".txt", ".json", ".plist", ".xml", ".log", ".csv", ".md"))
+            stat_holder = {}
 
             def stat_worker():
-                pym, tail = _afc_base()
-                st = subprocess.run([pym, "afc", "stat", remote_fp] + tail, capture_output=True, text=True, timeout=8)
-                formatted = _format_afc_stat(name, remote_fp, st.stdout or st.stderr or "")
+                st_dict = _query_afc_stat(remote_fp)
+                stat_holder.update(st_dict)
+                formatted = _format_afc_stat(name, remote_fp, st_dict)
                 def _set_info():
                     if win.winfo_exists():
                         info_box.delete("1.0", "end")
@@ -1925,6 +1929,21 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                             tk_im = ImageTk.PhotoImage(im, master=win)
                             win._thumb_img = tk_im
                             thumb_lbl.configure(image=tk_im, text="")
+                            try:
+                                im_full = Image.open(local_fp)
+                                ex_lines = [f"Resolution: {im_full.width}x{im_full.height} px ({im_full.format}, {im_full.mode})"]
+                                exif = im_full.getexif()
+                                if exif:
+                                    from PIL.ExifTags import TAGS
+                                    for tag_id, val in exif.items():
+                                        tname = TAGS.get(tag_id, str(tag_id))
+                                        if tname in ("Make", "Model", "DateTimeOriginal", "DateTime", "Software", "LensModel"):
+                                            ex_lines.append(f"{tname}: {val}")
+                                st_fallback = stat_holder or {"st_size": os.path.getsize(local_fp), "st_ifmt": "S_IFREG"}
+                                info_box.delete("1.0", "end")
+                                info_box.insert("1.0", _format_afc_stat(name, remote_fp, st_fallback, ex_lines))
+                            except Exception:
+                                pass
                             return
                         except Exception as e:
                             win._thumb_img = None
