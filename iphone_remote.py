@@ -1614,12 +1614,15 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.syslog_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
             self.update_status("Streaming iOS syslog...")
             def reader():
-                for line in self.syslog_proc.stdout:
-                    if not self.syslog_proc:
-                        break
-                    flt = self.syslog_filter.get().strip().lower()
-                    if not flt or flt in line.lower():
-                        self.root.after(0, lambda l=line: self.append_syslog(l))
+                try:
+                    for line in self.syslog_proc.stdout:
+                        if not self.syslog_proc or self.is_closing:
+                            break
+                        flt = self.syslog_filter.get().strip().lower()
+                        if not flt or flt in line.lower():
+                            self.root.after(0, lambda l=line: self.append_syslog(l))
+                except Exception:
+                    pass
             threading.Thread(target=reader, daemon=True).start()
         except FileNotFoundError:
             self.update_status("Error: idevicesyslog not found.")
