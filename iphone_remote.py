@@ -931,7 +931,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
         if tool == "ideviceinfo":
             if "-q" in args and "com.apple.mobile.battery" in args:
-                return [pym, "lockdown", "info", "--mobdev2-host", ip, "-k", "BatteryCurrentCapacity"]
+                return [pym, "lockdown", "info", "--mobdev2-host", ip]
             return [pym, "lockdown", "info", "--mobdev2-host", ip]
         if tool == "ideviceinstaller":
             if args and args[0] == "list":
