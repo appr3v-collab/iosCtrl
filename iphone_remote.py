@@ -1225,14 +1225,31 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         args = ["list", "-o"] if self.include_system.get() else ["list"]
         self.update_status("Loading installed iOS apps...")
 
-        def on_apps(out, rc):
-            parsed = IOSCore.parse_apps_list(out)
+        def _apply_apps(parsed):
             self.all_apps = parsed
             labels = [lbl for _, lbl in parsed]
             self.app_combo["values"] = labels
             if labels:
                 self.selected_app.set(labels[0])
             self.update_status(f"Loaded {len(parsed)} app(s).")
+
+        def on_apps(out, rc):
+            parsed = IOSCore.parse_apps_list(out)
+            if parsed:
+                _apply_apps(parsed)
+                return
+            def fallback():
+                pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+                if not os.path.exists(pym):
+                    pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+                udid = self.selected_udid.get()
+                cmd = [pym, "apps", "list"]
+                if udid and udid != "No iOS devices found":
+                    cmd.extend(["--udid", udid])
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+                fb_parsed = IOSCore.parse_pymobiledevice3_apps(res.stdout, include_system=self.include_system.get())
+                self.root.after(0, lambda: _apply_apps(fb_parsed))
+            threading.Thread(target=fallback, daemon=True).start()
 
         self.run_ios_tool("ideviceinstaller", args, callback=on_apps, timeout=15)
 

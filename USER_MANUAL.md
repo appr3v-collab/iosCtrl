@@ -29,7 +29,7 @@ Run the application and test suite using the project virtual environment:
 
 ### Filesystem Mounting & Sideloading
 - **Mount / Unmount**: Mounts or unmounts accessible iOS device directories using `ifuse` for file transfer and inspection.
-- **IPA Sideloading**: Installs `.ipa` application packages onto the connected device via `ideviceinstaller`.
+- **IPA Sideloading**: Installs `.ipa` application packages onto the connected device via `ideviceinstaller` (with automatic fallback to `pymobiledevice3 apps list`).
 
 ### Live Syslog Streaming
 - Streams real-time iOS system logs into the log panel so you can observe app behavior, crashes, and system messages while testing.

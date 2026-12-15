@@ -97,6 +97,23 @@ class IOSCore:
         return f"Bat: {cap}%{charging} | {t_str}"
 
     @staticmethod
+    def parse_pymobiledevice3_apps(raw_json, include_system=False):
+        apps = []
+        try:
+            data = json.loads(raw_json)
+            if isinstance(data, dict):
+                for bid, meta in data.items():
+                    atype = str((meta or {}).get("ApplicationType", ""))
+                    if not include_system and atype.lower() == "system":
+                        continue
+                    name = (meta or {}).get("CFBundleDisplayName") or (meta or {}).get("CFBundleName") or bid
+                    apps.append((bid, f"{bid} ({name})"))
+        except Exception:
+            pass
+        apps.sort(key=lambda x: x[1].lower())
+        return apps
+
+    @staticmethod
     def parse_apps_list(raw_apps_text):
         apps = []
         for line in raw_apps_text.splitlines():

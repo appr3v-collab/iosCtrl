@@ -434,6 +434,12 @@ class TestIOSPhoneController(unittest.TestCase):
         raw = '[{"Identifier": "00008110-WIFI1234", "ConnectionType": "Network"}]'
         self.assertEqual(IOSCore.parse_pymobiledevice3_usbmux(raw), ["00008110-WIFI1234"])
 
+
+    def test_pymobiledevice3_apps_fallback_parser(self):
+        raw = '{"com.example.demo": {"ApplicationType": "User", "CFBundleDisplayName": "Demo"}, "com.apple.Preferences": {"ApplicationType": "System", "CFBundleDisplayName": "Settings"}}'
+        self.assertEqual(IOSCore.parse_pymobiledevice3_apps(raw, include_system=False), [("com.example.demo", "com.example.demo (Demo)")])
+        self.assertEqual(len(IOSCore.parse_pymobiledevice3_apps(raw, include_system=True)), 2)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
