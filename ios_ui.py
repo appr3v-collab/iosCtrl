@@ -20,6 +20,21 @@ def build_ui(app):
     app.tunnel_badge_lbl = ttk.Label(top, textvariable=app.tunnel_badge_var, font=("DejaVu Sans Mono", 9, "bold"))
     app.tunnel_badge_lbl.pack(side="right", padx=6)
 
+    bot = ttk.Frame(app.root)
+    bot.pack(side="bottom", fill="x", padx=8, pady=(2, 6))
+    app.status_label = ttk.Label(bot, text="Ready", relief="sunken", anchor="w", padding=(6, 2), cursor="hand2")
+    app.status_label.pack(side="left", fill="x", expand=True)
+    def _copy_status(evt=None):
+        txt = str(app.status_label.cget("text"))
+        if txt and not txt.startswith("Copied: "):
+            app.root.clipboard_clear()
+            app.root.clipboard_append(txt)
+            app.root.update_idletasks()
+            app.status_label.config(text=f"Copied: {txt[:90]}")
+    app.status_label.bind("<Button-1>", _copy_status)
+    app.status_label.bind("<Button-3>", _copy_status)
+    ttk.Button(bot, text="History", width=8, command=app.status_history_dialog).pack(side="right", padx=(4, 0))
+
     app.main_pane = ttk.PanedWindow(app.root, orient="horizontal")
     app.main_pane.pack(fill="both", expand=True, padx=8, pady=4)
     left = ttk.Frame(app.main_pane, width=app.sash_pos)
@@ -118,20 +133,6 @@ def build_ui(app):
     app.syslog_text = tk.Text(app.tab_logs, wrap="none", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#00ff66", relief="flat", padx=6, pady=6)
     app.syslog_text.pack(fill="both", expand=True, padx=6, pady=(0, 6))
 
-    bot = ttk.Frame(app.root)
-    bot.pack(side="bottom", fill="x", padx=8, pady=(2, 6))
-    app.status_label = ttk.Label(bot, text="Ready", relief="sunken", anchor="w", padding=(6, 2), cursor="hand2")
-    app.status_label.pack(side="left", fill="x", expand=True)
-    def _copy_status(evt=None):
-        txt = str(app.status_label.cget("text"))
-        if txt and not txt.startswith("Copied: "):
-            app.root.clipboard_clear()
-            app.root.clipboard_append(txt)
-            app.root.update_idletasks()
-            app.status_label.config(text=f"Copied: {txt[:90]}")
-    app.status_label.bind("<Button-1>", _copy_status)
-    app.status_label.bind("<Button-3>", _copy_status)
-    ttk.Button(bot, text="History", width=8, command=app.status_history_dialog).pack(side="right", padx=(4, 0))
 
     m_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "USER_MANUAL.md")
     m_txt = tk.Text(app.tab_man, wrap="word", font=("DejaVu Sans Mono", 10), bg="#1e1e1e", fg="#f5f5f5", padx=10, pady=10)

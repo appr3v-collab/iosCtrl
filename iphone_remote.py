@@ -1394,18 +1394,30 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
     def launch_or_kill_app(self, action="launch"):
         bid = self._active_bundle_id()
         if not bid:
+            self.update_status("Select or enter a bundle ID first.")
             return
         udid = self.selected_udid.get()
+        self.update_status(f"{action.title()}ing {bid}...")
         def worker():
             sub = "pkill" if action == "kill" else "launch"
-            cmd = [os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3") if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")) else os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"), "developer", "dvt", sub, bid]
+            pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            if not os.path.exists(pym):
+                pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
+            cmd = [pym, "developer", "dvt", sub, bid]
             if IOSCore.is_wifi_ip_target(udid):
-                self.update_status("Note: iOS 17+ DVT Launch/Kill requires USB (Specs, App Load/Install, Backup & Logs work over Wi-Fi).")
+                self.update_status("Note: iOS 17+ DVT Launch/Kill requires USB connection (Specs, App Load/Install, Backup & Logs work over Wi-Fi).")
                 return
-            elif udid and udid != "No iOS devices found":
+            if udid and udid != "No iOS devices found":
                 cmd.extend(["--udid", udid])
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=12)
-            self.update_status(res.stdout.strip() or res.stderr.strip() or f"{action.title()}ed {bid}")
+            if IOSCore.is_tunneld_running():
+                cmd.extend(["--tunnel", udid if (udid and udid != "No iOS devices found") else ""])
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            out = (res.stdout or res.stderr or "").strip()
+            if res.returncode == 0:
+                self.update_status(out or f"{action.title()}ed {bid}")
+            else:
+                err_line = out.splitlines()[-1] if out else f"Failed to {action} {bid}"
+                self.update_status(f"Error ({action} {bid}): {err_line} | {out}")
         threading.Thread(target=worker, daemon=True).start()
         l_ctrl = ttk.Frame(self.tab_logs)
         l_ctrl.pack(fill="x", padx=6, pady=6)
