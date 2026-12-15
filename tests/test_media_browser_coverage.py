@@ -70,7 +70,9 @@ class TestMediaBrowserAndCoverage(unittest.TestCase):
             # Double-click folder DCIM -> navigates into /DCIM
             items = list(lst.get(0, "end"))
             lst.selection_set(items.index("[DIR]  DCIM"))
+            win.focus_force()
             lst.focus_set()
+            self.root.update()
             lst.event_generate("<Return>")
             self.root.update()
             self.assertEqual(top_bar.winfo_children()[3].get(), "/DCIM")
