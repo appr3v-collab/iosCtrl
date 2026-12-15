@@ -1817,18 +1817,25 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 udid = self.selected_udid.get()
                 is_wifi = IOSCore.is_wifi_ip_target(udid)
                 tgt = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
-                code = (
-                    "import asyncio, inspect, json, sys; "
-                    "from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp; "
-                    "from pymobiledevice3.services.afc import AfcService; "
-                    "async def main(): "
-                    "  ld = create_using_tcp(sys.argv[2]) if sys.argv[1] == 'wifi' else create_using_usbmux(serial=sys.argv[2] or None); "
-                    "  ld = await ld if inspect.isawaitable(ld) else ld; "
-                    "  res = AfcService(ld).listdir(sys.argv[3]); "
-                    "  res = await res if inspect.isawaitable(res) else res; "
-                    "  print(json.dumps(res)); "
-                    "asyncio.run(main())"
-                )
+                code = "\n".join([
+                    "import asyncio, inspect, json, sys",
+                    "from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp",
+                    "from pymobiledevice3.services.afc import AfcService",
+                    "async def main():",
+                    "    ld = create_using_tcp(sys.argv[2]) if sys.argv[1] == 'wifi' else create_using_usbmux(serial=sys.argv[2] or None)",
+                    "    if inspect.isawaitable(ld): ld = await ld",
+                    "    afc = AfcService(ld)",
+                    "    if hasattr(afc, '__aenter__'):",
+                    "        async with afc as s:",
+                    "            r = s.listdir(sys.argv[3])",
+                    "            if inspect.isawaitable(r): r = await r",
+                    "            print(json.dumps(r))",
+                    "    else:",
+                    "        r = afc.listdir(sys.argv[3])",
+                    "        if inspect.isawaitable(r): r = await r",
+                    "        print(json.dumps(r))",
+                    "asyncio.run(main())",
+                ])
                 res = subprocess.run([py_exe, "-c", code, "wifi" if is_wifi else "usb", tgt, cur], capture_output=True, text=True, timeout=12)
                 entries = []
                 raw_out = (res.stdout or "").strip()
@@ -1889,18 +1896,25 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             udid = self.selected_udid.get()
             is_wifi = IOSCore.is_wifi_ip_target(udid)
             target = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
-            code = (
-                "import asyncio, inspect, json, sys; "
-                "from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp; "
-                "from pymobiledevice3.services.afc import AfcService; "
-                "async def main(): "
-                "  ld = create_using_tcp(sys.argv[2]) if sys.argv[1] == 'wifi' else create_using_usbmux(serial=sys.argv[2] or None); "
-                "  ld = await ld if inspect.isawaitable(ld) else ld; "
-                "  st = AfcService(ld).stat(sys.argv[3]); "
-                "  st = await st if inspect.isawaitable(st) else st; "
-                "  print(json.dumps({k: str(v) for k, v in st.items()})); "
-                "asyncio.run(main())"
-            )
+            code = "\n".join([
+                "import asyncio, inspect, json, sys",
+                "from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp",
+                "from pymobiledevice3.services.afc import AfcService",
+                "async def main():",
+                "    ld = create_using_tcp(sys.argv[2]) if sys.argv[1] == 'wifi' else create_using_usbmux(serial=sys.argv[2] or None)",
+                "    if inspect.isawaitable(ld): ld = await ld",
+                "    afc = AfcService(ld)",
+                "    if hasattr(afc, '__aenter__'):",
+                "        async with afc as s:",
+                "            st = s.stat(sys.argv[3])",
+                "            if inspect.isawaitable(st): st = await st",
+                "            print(json.dumps({k: str(v) for k, v in st.items()}))",
+                "    else:",
+                "        st = afc.stat(sys.argv[3])",
+                "        if inspect.isawaitable(st): st = await st",
+                "        print(json.dumps({k: str(v) for k, v in st.items()}))",
+                "asyncio.run(main())",
+            ])
             res = subprocess.run([py_exe, "-c", code, "wifi" if is_wifi else "usb", target, remote_fp], capture_output=True, text=True, timeout=8)
             raw_s = (res.stdout or "").strip()
             if raw_s.startswith("{"):
