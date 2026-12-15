@@ -400,6 +400,93 @@ AR_TRANSLATIONS = {
 
 
 
+AR_TOOLTIPS = {
+    "Scan for USB and Wi-Fi paired iOS devices (idevice_id).": "فحص وتحديث أجهزة الآيفون المتصلة عبر USB و Wi-Fi.",
+    "Include wireless-paired iOS devices on the local network (-n).": "تضمين أجهزة الآيفون المقترنة لاسلكياً عبر الشبكة المحلية (-n).",
+    "Initiate USB pairing handshake (unlock iPhone and tap Trust).": "بدء عملية الوثوق والإقران عبر USB (افتح قفل الآيفون واضغط وثوق).",
+    "Inspect device model, iOS version, UDID, serial, CPU, and storage.": "عرض طراز الجهاز وإصدار iOS والرقم التسلسلي والمعالج والسعة.",
+    "Toggle iOS 17+ RemoteXPC tunneld ON or OFF (127.0.0.1:49151).": "تشغيل أو إيقاف نفق المطورين RemoteXPC لنظام iOS 17+.",
+    "Enable wireless pairing over USB (idevicepair wifi on) for cable-free access.": "تفعيل المزامنة والاتصال اللاسلكي عبر الواي فاي.",
+    "Change the iPhone display name via idevicename.": "تغيير اسم الآيفون المعروض.",
+    "Cycle UI theme: Dark -> Light -> Default (saved to ~/.ios_remote_cfg.json).": "تبديل مظهر الواجهة: داكن -> فاتح -> افتراضي.",
+    "Capture a live screenshot from the unlocked iPhone display.": "التقاط صورة فورية لشاشة الآيفون المفتوحة.",
+    "Save a full-resolution PNG screenshot to ./iphone_screen_<timestamp>.png.": "حفظ لقطة شاشة كاملة الدقة بصيغة PNG.",
+    "Record the iPhone display to ./iphone_rec_<timestamp>.mp4 (dvt screen-recording).": "تسجيل شاشة الآيفون بالفيديو بصيغة MP4.",
+    "Stop active screen recording and finalize the .mp4 video file.": "إيقاف تسجيل الشاشة وحفظ ملف الفيديو.",
+    "Continuously refresh the iPhone screen preview every 1.5 seconds.": "تحديث عرض شاشة الآيفون تلقائياً كل 1.5 ثانية.",
+    "Forward local PC TCP ports to iOS TCP ports over USB (iproxy).": "تحويل منافذ TCP المحلية إلى منافذ الآيفون عبر USB.",
+    "Set simulated GPS coordinates, play a .gpx route, or reset real hardware GPS.": "تعيين إحداثيات GPS وهمية أو تشغيل مسار GPX أو استعادة الموقع الحقيقي.",
+    "Cleanly restart the connected iPhone (idevicediagnostics restart).": "إعادة تشغيل الآيفون المتصل بأمان.",
+    "Run a full unencrypted device backup to a local folder (idevicebackup2).": "إنشاء نسخة احتياطية كاملة للآيفون على الكمبيوتر.",
+    "Mount shared iPhone Media/DCIM or selected app Documents sandbox via ifuse.": "ربط مجلد الوسائط أو مستندات التطبيق على نظام لينكس.",
+    "Safely unmount ~/ios_mount (fusermount -u).": "فصل مجلد الآيفون المربوط بأمان.",
+    "Download iOS crash reports into ./ios_crash_logs/ (idevicecrashreport).": "تنزيل وعرض سجلات أعطال النظام والتطبيقات.",
+    "Power off the connected iPhone (idevicediagnostics shutdown).": "إيقاف تشغيل الآيفون المتصل.",
+    "Open live CPU & RAM process monitor (dvt sysmon) with 1-click kill.": "فتح مراقب العمليات واستهلاك المعالج والذاكرة.",
+    "Stream raw USB network packets to ./ios_capture_<timestamp>.pcap.": "التقاط حزم الشبكة الخام عبر USB بصيغة PCAP.",
+    "Stop USB packet capture and optionally open the .pcap in Wireshark.": "إيقاف التقاط الشبكة وفتح الملف في Wireshark.",
+    "Manage .mobileprovision profiles and audit SSL root / MDM profiles.": "إدارة ملفات التعريف وفحص شهادات SSL و MDM.",
+    "List open Safari/WKWebView tabs and launch the Web Inspector bridge.": "عرض تبويبات سفاري المفتوحة وتشغيل فاحص الويب.",
+    "Immediately lock and put the iPhone screen to sleep (idevicediagnostics sleep).": "قفل شاشة الآيفون وإدخاله في وضع السكون فوراً.",
+    "Check battery cycle count, design vs. nominal capacity (mAh), and health %.": "فحص دورات شحن البطارية والسعة الفعلية ونسبة الصحة.",
+    "Simulate 3G, Edge, LTE, High Latency DNS, or 100% Packet Loss on the iPhone.": "محاكاة شبكات 3G و LTE أو بطء الاتصال وفقدان الحزم.",
+    "Toggle iOS Dark/Light Appearance, Bold Text, Reduce Motion, and Contrast.": "تغيير المظهر الداكن والنص العريض وتقليل الحركة والتباين.",
+    "Collect specs, battery health, MDM status, apps, profiles, and crash logs into a timestamped ZIP.": "تجميع تقرير شامل للمواصفات والبطارية والتطبيقات في ملف ZIP.",
+    "Browse, sort, Gallery grid, Backup PDFs, All Apps container search, preview photos/HEIC/DNG/MOV/DB/PLIST, batch download, upload, and delete.": "تصفح ومعاينة الصور والفيديوهات والملفات والنسخ الاحتياطية وتنزيلها ورفعها.",
+}
+
+def translate_tooltip(text, lang="en"):
+    if lang == "ar" and text in AR_TOOLTIPS:
+        return _shape_ar(AR_TOOLTIPS[text])
+    return text
+
+AR_TOOLTIPS.update({
+    "Include system bundle IDs (com.apple.*) when loading installed apps.": "تضمين تطبيقات النظام عند جلب قائمة التطبيقات.",
+    "List installed iOS apps via ideviceinstaller.": "جلب قائمة التطبيقات المثبتة على الآيفون.",
+    "Launch the selected bundle ID on the iPhone (requires Developer Mode).": "تشغيل التطبيق المحدد على الآيفون.",
+    "Terminate the running app process (requires Developer Mode).": "إغلاق وإنهاء التطبيق المحدد.",
+    "Select and sideload a signed .ipa package (or drag & drop onto window).": "اختيار وتثبيت حزمة تطبيق .IPA موقعة.",
+    "Uninstall the selected bundle ID from the iPhone.": "إلغاء تثبيت التطبيق المحدد من الآيفون.",
+    "Send a simulated APNs push notification payload to the selected bundle ID.": "إرسال إشعار تجريبي للتطبيق المحدد.",
+    "Extract the high-resolution PNG icon for the selected bundle ID.": "استخراج أيقونة التطبيق بدقة عالية بصيغة PNG.",
+    "Audit ActivationState, IsSupervised, HasCloudConfiguration, and BrickState.": "فحص حالة التنشيط والإدارة عن بعد MDM.",
+    "Save the current CLI command as a 1-click macro button (right-click to delete).": "حفظ الأمر الحالي كزر اختصار سريع.",
+    "Execute the custom libimobiledevice / CLI diagnostic command.": "تنفيذ أمر التشخيص المدخل.",
+    "Start streaming real-time iOS system logs (idevicesyslog).": "بدء عرض سجل النظام المباشر للآيفون.",
+    "Stop the active iOS syslog stream.": "إيقاف بث سجل النظام.",
+    "Clear all text from the iOS syslog viewer.": "مسح محتوى سجل النظام.",
+    "View complete untruncated timestamped history of all status and error messages.": "عرض السجل الكامل لجميع رسائل الحالة والأخطاء.",
+    "Select target iOS device UDID (or No iOS devices found).": "اختر جهاز الآيفون المستهدف.",
+    "Select an installed bundle ID or type to filter loaded apps.": "اختر معرف التطبيق أو اكتب للبحث.",
+    "Live iPhone screen preview (drag any .ipa file onto window to install).": "معاينة شاشة الآيفون المباشرة (اسحب ملف .ipa هنا لتثبيته).",
+    "Diagnostic output console for specs, MDM audit, battery health, and CLI commands.": "شاشة عرض نتائج الفحص والتشخيص والأوامر.",
+    "Real-time iOS syslog output stream (filtered by keyword).": "عرض سجلات النظام الحية للآيفون.",
+    "Status bar (Click to copy full message to clipboard): Green = Ready/OK, Amber = Busy, Red = Error.": "شريط الحالة (انقر لنسخ الرسالة كاملة إلى الحافظة).",
+    "Live status of iOS 17+ RemoteXPC tunneld (127.0.0.1:49151).": "حالة اتصال نفق المطورين RemoteXPC.",
+    "Enter custom diagnostic CLI command or live syslog filter keyword.": "أدخل أمر تشخيص أو كلمة لتصفية السجلات.",
+    "Refresh and list the contents of the current iPhone directory.": "تحديث وعرض محتويات المجلد الحالي.",
+    "Open the last previewed file using your Linux system viewer (xdg-open).": "فتح الملف المعاين باستخدام عارض النظام.",
+    "Download all selected files or folders from the iPhone (supports Shift/Ctrl multi-select).": "تنزيل الملفات أو المجلدات المحددة من الآيفون.",
+    "Upload one or more files from your PC into the current iPhone folder (afc push).": "رفع ملفات من الكمبيوتر إلى المجلد الحالي على الآيفون.",
+    "Permanently delete selected files or folders from the iPhone (afc rm).": "حذف الملفات أو المجلدات المحددة نهائياً من الآيفون.",
+    "Jump to the root directory (/) of the current Scope.": "الانتقال إلى المجلد الجذري (/) للنطاق الحالي.",
+    "Jump to /DCIM camera roll folders (100APPLE, etc.) containing photos and videos.": "الانتقال إلى مجلد الكاميرا /DCIM للصور والفيديوهات.",
+    "Jump to /var/mobile/Media/Downloads (iTunes/media downloads).": "الانتقال إلى مجلد التنزيلات /Downloads.",
+    "Jump to /Books (Apple Books synced PDFs and EPUBs).": "الانتقال إلى مجلد الكتب /Books.",
+    "Jump to /Photos synced photo albums.": "الانتقال إلى ألبومات الصور المتزامنة /Photos.",
+    "Jump to /Documents inside a selected app bundle ID Scope.": "الانتقال إلى مجلد المستندات /Documents للتطبيق المحدد.",
+    "Switch Scope to Apple Files app (com.apple.DocumentsApp).": "التبديل إلى حاوية تطبيق الملفات (Apple Files).",
+    "Switch Scope back to standard iOS Media storage (/var/mobile/Media).": "العودة إلى مجلد وسائط الآيفون الأساسي.",
+    "Open a local iPhone backup (Manifest.db) to browse domains and extract Safari/Files PDFs.": "فتح نسخة احتياطية محلية (Manifest.db) لاستخراج ملفات PDF والمستندات.",
+    "Recursively search all folders in the current Scope by filename, wildcard (*.pdf), or file type.": "بحث شامل في جميع المجلدات بالاسم أو الصيغة (*.pdf).",
+    "Recursively search across every installed user app's HouseArrest sandbox at once.": "بحث شامل في حاويات جميع التطبيقات المثبتة دفعة واحدة.",
+    "Open a 4-column visual photo thumbnail contact sheet of images in the current view.": "فتح معرض الصور المصغرة في شبكة من 4 أعمدة.",
+    "Select Media (/var/mobile/Media) or an installed app bundle ID container.": "اختر مجلد الوسائط أو حاوية تطبيق مثبت.",
+    "Filter search results by file category (Images, Videos, Audio, Documents, Databases, Archives).": "تصفية نتائج البحث حسب نوع الملف.",
+    "Sort directory items by Folders First, Name A-Z, Name Z-A, or File Type.": "ترتيب العناصر حسب المجلدات أو الاسم أو النوع.",
+    "Enter a path or search query/wildcard (e.g., *.heic, *.mov, *.pdf) and press Enter.": "أدخل مساراً أو كلمة بحث (مثل *.heic أو *.pdf) واضغط Enter.",
+})
+
 def apply_ui_language(app, lang="en", root_widget=None):
     app.ui_lang = lang
     is_ar = (lang == "ar")
@@ -497,8 +584,13 @@ def apply_ui_language(app, lang="en", root_widget=None):
             _walk(ch)
 
     _walk(root_widget or app.root)
-    if root_widget is None and hasattr(app, "_render_manual"):
-        app._render_manual()
+    if root_widget is None:
+        for tp_obj in getattr(app, "tooltips", []):
+            if not hasattr(tp_obj, "_en_tip"):
+                tp_obj._en_tip = tp_obj.text
+            tp_obj.text = translate_tooltip(tp_obj._en_tip, lang)
+        if hasattr(app, "_render_manual"):
+            app._render_manual()
 
 def attach_wifi_sync_controls(app, parent):
     import tkinter as tk
@@ -711,3 +803,8 @@ def apply_user_guide_tooltips(app):
             _walk(child)
 
     _walk(app.root)
+    if getattr(app, "ui_lang", "en") == "ar":
+        for tp_obj in getattr(app, "tooltips", []):
+            if not hasattr(tp_obj, "_en_tip"):
+                tp_obj._en_tip = tp_obj.text
+            tp_obj.text = translate_tooltip(tp_obj._en_tip, "ar")
