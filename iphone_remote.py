@@ -587,16 +587,25 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             style.theme_use(self.native_theme)
         style.configure("TButton", padding=(4, 4))
         amber_fg = "#ffb703" if mode == "dark" else "#b45309"
+        coral_fg = "#ff6b6b" if mode == "dark" else "#c92a2a"
         style.configure("USBOnly.TButton", padding=(4, 4), foreground=amber_fg)
+        style.configure("TunnelReq.TButton", padding=(4, 4), foreground=coral_fg)
         if hasattr(self, "usb_only_buttons"):
             self.update_usb_only_button_styles()
 
     def update_usb_only_button_styles(self):
         is_wifi = IOSCore.is_wifi_ip_target(self.selected_udid.get())
-        target_style = "USBOnly.TButton" if is_wifi else "TButton"
+        tunnel_up = getattr(self, "_tunnel_up", False)
+        usb_style = "USBOnly.TButton" if is_wifi else "TButton"
         for btn in getattr(self, "usb_only_buttons", []):
             try:
-                btn.configure(style=target_style)
+                btn.configure(style=usb_style)
+            except Exception:
+                pass
+        tun_style = "USBOnly.TButton" if is_wifi else ("TunnelReq.TButton" if not tunnel_up else "TButton")
+        for btn in getattr(self, "tunnel_req_buttons", []):
+            try:
+                btn.configure(style=tun_style)
             except Exception:
                 pass
 
@@ -1676,9 +1685,11 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         if not hasattr(self, "tunnel_badge_var"):
             return
         up = IOSCore.is_tunneld_running()
+        self._tunnel_up = up
         self.tunnel_badge_var.set("Tunnel: ON" if up else "Tunnel: OFF")
         if hasattr(self, "tunnel_badge_lbl"):
             self.tunnel_badge_lbl.configure(foreground="#51cf66" if up else "#ff6b6b")
+        self.update_usb_only_button_styles()
 
     def backup_device_dialog(self):
         win = tk.Toplevel(self.root)

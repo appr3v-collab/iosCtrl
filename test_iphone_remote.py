@@ -487,15 +487,27 @@ class TestIOSPhoneController(unittest.TestCase):
 
     def test_usb_only_button_color_coding(self):
         self.assertTrue(hasattr(self.app, "usb_only_buttons"))
-        self.assertGreaterEqual(len(self.app.usb_only_buttons), 15)
+        self.assertTrue(hasattr(self.app, "tunnel_req_buttons"))
+        self.assertGreaterEqual(len(self.app.usb_only_buttons), 6)
+        self.assertGreaterEqual(len(self.app.tunnel_req_buttons), 10)
 
+        # Wi-Fi mode highlights both USB-only and Tunnel-required buttons in amber/gold
         self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
         self.app.update_usb_only_button_styles()
         self.assertTrue(all(str(b.cget("style")) == "USBOnly.TButton" for b in self.app.usb_only_buttons))
+        self.assertTrue(all(str(b.cget("style")) == "USBOnly.TButton" for b in self.app.tunnel_req_buttons))
 
+        # USB mode + Tunnel OFF highlights Tunnel-required buttons in coral/red
         self.app.selected_udid.set("00008101-001D71123C2A001E")
+        self.app._tunnel_up = False
         self.app.update_usb_only_button_styles()
         self.assertTrue(all(str(b.cget("style")) == "TButton" for b in self.app.usb_only_buttons))
+        self.assertTrue(all(str(b.cget("style")) == "TunnelReq.TButton" for b in self.app.tunnel_req_buttons))
+
+        # USB mode + Tunnel ON restores normal TButton styling across all buttons
+        self.app._tunnel_up = True
+        self.app.update_usb_only_button_styles()
+        self.assertTrue(all(str(b.cget("style")) == "TButton" for b in self.app.tunnel_req_buttons))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
