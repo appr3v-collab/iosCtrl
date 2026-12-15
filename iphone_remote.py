@@ -1789,8 +1789,14 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         pane.add(left_f, weight=3)
         pane.add(right_f, weight=2)
 
-        lst = tk.Listbox(left_f, font=("DejaVu Sans Mono", 10), bg="#141414", fg="#f5f5f5")
-        lst.pack(fill="both", expand=True)
+        ysb = ttk.Scrollbar(left_f, orient="vertical")
+        xsb = ttk.Scrollbar(left_f, orient="horizontal")
+        lst = tk.Listbox(left_f, font=("DejaVu Sans Mono", 10), bg="#141414", fg="#f5f5f5", yscrollcommand=ysb.set, xscrollcommand=xsb.set)
+        ysb.config(command=lst.yview)
+        xsb.config(command=lst.xview)
+        ysb.pack(side="right", fill="y")
+        xsb.pack(side="bottom", fill="x")
+        lst.pack(side="left", fill="both", expand=True)
 
         thumb_lbl = ttk.Label(right_f, text="Select any photo or file to preview", anchor="center", justify="center")
         thumb_lbl.pack(fill="both", expand=True, padx=8, pady=(8, 4))
@@ -1933,7 +1939,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     raw_names.clear()
                     raw_paths.clear()
                     lst.delete(0, "end")
-                    for bname, full_p in matches[:1500]:
+                    for bname, full_p in matches:
                         raw_names.append(bname)
                         raw_paths.append(full_p)
                         lst.insert("end", f"{_tag_entry(bname)}  ({os.path.dirname(full_p)})")

@@ -567,7 +567,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             pane = win.winfo_children()[3]
-            lst = pane.winfo_children()[0].winfo_children()[0]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
             items = list(lst.get(0, "end"))
             self.assertIn("[DIR]  DCIM", items)
             self.assertIn("[IMG]  IMG_0001.JPG", items)
@@ -617,7 +617,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             pane = win.winfo_children()[3]
-            lst = pane.winfo_children()[0].winfo_children()[0]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
             thumb_lbl = pane.winfo_children()[1].winfo_children()[0]
             items = list(lst.get(0, "end"))
 
@@ -666,7 +666,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             pane = win.winfo_children()[3]
-            lst = pane.winfo_children()[0].winfo_children()[0]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
             items = list(lst.get(0, "end"))
             lst.selection_set(items.index("[IMG]  IMG_0854.HEIC"))
             lst.event_generate("<<ListboxSelect>>")
@@ -701,7 +701,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             pane = win.winfo_children()[3]
-            lst = pane.winfo_children()[0].winfo_children()[0]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
             items = list(lst.get(0, "end"))
             lst.selection_set(items.index("[IMG]  IMG_0900.DNG"))
             lst.event_generate("<<ListboxSelect>>")
@@ -732,7 +732,7 @@ class TestIOSPhoneController(unittest.TestCase):
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             sbar = win.winfo_children()[2]
             pane = win.winfo_children()[3]
-            lst = pane.winfo_children()[0].winfo_children()[0]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
 
             # Filter by Images across all folders
             s_ent = sbar.winfo_children()[1]
@@ -778,7 +778,7 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update()
             win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
             pane = win.winfo_children()[3]
-            lst = pane.winfo_children()[0].winfo_children()[0]
+            lst = [w for w in pane.winfo_children()[0].winfo_children() if isinstance(w, tk.Listbox)][0]
             info_box = pane.winfo_children()[1].winfo_children()[1]
             items = list(lst.get(0, "end"))
             lst.selection_set(items.index("[VID]  IMG_0647.MOV"))
