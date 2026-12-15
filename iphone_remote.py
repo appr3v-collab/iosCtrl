@@ -1812,6 +1812,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 return f"[DOC]  {name}"
             return f"[FILE] {name}"
 
+        win._list_req_id = 0
         def list_dir(target=None):
             cur = (target or path_var.get() or "/").strip()
             if not cur.startswith("/"):
@@ -1819,6 +1820,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             if len(cur) > 1:
                 cur = cur.rstrip("/")
             path_var.set(cur)
+            win._list_req_id += 1
+            req_id = win._list_req_id
             def worker():
                 import re
                 pym, tail = _afc_base()
@@ -1833,7 +1836,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     if base:
                         entries.append(base)
                 def _fill():
-                    if not win.winfo_exists():
+                    if not win.winfo_exists() or req_id != win._list_req_id:
                         return
                     raw_names.clear()
                     lst.delete(0, "end")
