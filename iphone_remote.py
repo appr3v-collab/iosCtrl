@@ -3174,6 +3174,12 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                                 win._active_tip_owner = None
                             def _enter(e):
                                 _hide()
+                                for rw in self.root.winfo_children():
+                                    if isinstance(rw, tk.Toplevel) and rw is not win and rw.wm_overrideredirect():
+                                        try:
+                                            rw.destroy()
+                                        except Exception:
+                                            pass
                                 tw = tk.Toplevel(win)
                                 tw.wm_overrideredirect(True)
                                 try:
@@ -3191,9 +3197,9 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                             w.unbind("<Enter>")
                             w.unbind("<Leave>")
                             w.unbind("<ButtonPress>")
-                            w.bind("<Enter>", _enter)
-                            w.bind("<Leave>", _hide)
-                            w.bind("<ButtonPress>", _hide)
+                            w.bind("<Enter>", lambda e: (_enter(e), "break")[1])
+                            w.bind("<Leave>", lambda e: (_hide(e), "break")[1])
+                            w.bind("<ButtonPress>", lambda e: (_hide(e), "break")[1])
                         _bind_tip()
             def _check_tip_bounds(e):
                 owner = getattr(win, "_active_tip_owner", None)
