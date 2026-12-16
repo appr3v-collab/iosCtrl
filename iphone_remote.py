@@ -1039,7 +1039,13 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     pass
         if os.name != "nt" and shutil.which("fusermount"): subprocess.run(["fusermount", "-u", os.path.expanduser("~/ios_mount")], capture_output=True)
         self.root.quit()
-        self.root.destroy()
+        try:
+            self.root.quit()
+            self.root.destroy()
+        except Exception:
+            pass
+        if "unittest" not in sys.modules:
+            os._exit(0)
 
     def _pym_cmd_for_wifi_ip(self, tool, args, ip):
         _pbase = _pym_base_cmd()
@@ -1137,6 +1143,18 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     for wdev in IOSCore.parse_avahi_wifi_devices(av.stdout):
                         if wdev not in udids:
                             udids.append(wdev)
+                except Exception:
+                    pass
+                try:
+                    import asyncio
+                    from pymobiledevice3.bonjour import browse_mobdev2
+                    b_res = asyncio.run(browse_mobdev2(timeout=2.0))
+                    for item in (b_res or []):
+                        ips = getattr(item, "ips", None) or []
+                        for ip_obj in ips:
+                            ip_s = str(ip_obj).strip()
+                            if IOSCore.is_wifi_ip_target(ip_s) and not any(u.startswith(ip_s) for u in udids):
+                                udids.append(f"{ip_s} (Wi-Fi)")
                 except Exception:
                     pass
             def update_ui():

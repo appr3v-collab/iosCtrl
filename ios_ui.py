@@ -17,7 +17,7 @@ def build_ui(app):
     top = ttk.Frame(app.root)
     top.pack(fill="x", padx=10, pady=(8, 2))
     ttk.Label(top, text="iPhone:", font=("DejaVu Sans", 9, "bold")).pack(side="left", padx=(0, 4))
-    app.device_combo = ttk.Combobox(top, textvariable=app.selected_udid, state="readonly", width=26)
+    app.device_combo = ttk.Combobox(top, textvariable=app.selected_udid, width=26)
     app.device_combo.pack(side="left", padx=(0, 4))
     ttk.Button(top, text="Refresh", width=8, command=app.refresh_devices).pack(side="left", padx=2)
     ttk.Checkbutton(top, text="Wi-Fi (-n)", variable=app.use_wifi).pack(side="left", padx=4)
