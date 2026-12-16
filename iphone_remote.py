@@ -1878,7 +1878,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             scope = (container_var.get() or "").strip()
             if scope and not scope.startswith("Media"):
                 return _pbase + ["apps", "afc", scope], tail
-            return _pbase + ["afc"], tail
+            return _pym_base_cmd() + ["afc"], tail
 
         def _tag_entry(name):
             low = name.lower()
