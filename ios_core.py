@@ -140,9 +140,9 @@ class IOSCore:
                 try:
                     jobj = json.loads(decoded_payload)
                     lines.append("\nDecoded Edit Stack:")
-                    lines.append(json.dumps(jobj, indent=2, default=str)[:900])
+                    lines.append(json.dumps(jobj, indent=2, default=str))
                 except Exception:
-                    lines.append("\nDecoded Edit Payload:\n" + decoded_payload[:900])
+                    lines.append("\nDecoded Edit Payload:\n" + decoded_payload)
             else:
                 lines.append(f"• Adjustment Data: {len(adj_raw):,} bytes (binary/compressed)")
         extra = {k: v for k, v in pdata.items() if k not in (
@@ -151,8 +151,8 @@ class IOSCore:
         )}
         if extra:
             lines.append("\nAdditional Plist Keys:")
-            lines.append(json.dumps(extra, indent=2, default=str)[:500])
-        return "\n".join(lines)[:1600]
+            lines.append(json.dumps(extra, indent=2, default=str))
+        return "\n".join(lines)
 
     @staticmethod
     def parse_device_info(raw_text):
@@ -403,14 +403,13 @@ class IOSCore:
                     rec = ("-r" in args or "--recursive" in args)
                     async def _afc_direct():
                         if wifi_ip:
-                            ld0 = await create_using_tcp(wifi_ip, autopair=False)
-                            uid = getattr(ld0, "udid", None) or getattr(ld0, "identifier", None)
-                            ld = await create_using_tcp(wifi_ip, identifier=uid, autopair=False) if uid else ld0
+                            from pymobiledevice3.lockdown import create_using_mobdev2
+                            ld = create_using_mobdev2(wifi_ip)
                         else:
                             ld = create_using_usbmux(serial=udid or None)
                         if inspect.isawaitable(ld):
                             ld = await ld
-                        afc = AfcService(ld)
+                        afc = await AfcService.create(lockdown=ld) if hasattr(AfcService, "create") else AfcService(ld)
                         async def _run_s(s):
                             if sub == "ls":
                                 target_p = pos[0] if pos else "/"

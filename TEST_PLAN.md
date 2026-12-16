@@ -115,3 +115,10 @@ Before starting manual verification on your Kali Linux workstation:
 | **TC-59** | **Destructive Action Confirmation Guards** | Click **Delete** (`afc rm`), **Uninstall**, **Restore Backup**, **Reboot**, or **Shutdown** and choose **Cancel** in the prompt. | Aborts the destructive operation immediately with zero changes made to the iPhone. | [ ] |
 | **TC-60** | **Invalid Package / Profile Rejection** | Attempt to sideload a non-`.ipa` file via drag-and-drop or install a malformed `.mobileprovision` profile. | Ignores invalid dropped extensions and displays CLI validation error output cleanly in the status bar. | [ ] |
 | **TC-61** | **Bilingual UI Language Toggle (`English <-> العربية`)** | Click **العربية** in the top-right toolbar, inspect tabs/buttons/frames, restart app, and click **English**. | Translates all toolbar buttons, frames, popup dialogs, and notebook tabs between English (LTR) and Arabic (full RTL mirrored layout & right-aligned text) and persists the chosen language across restarts. | [ ] |
+
+### Modular Media Browser, Full `.AAE` Preview & Windows CI (`TC-62` – `TC-66`)
+- **TC-62 (`IOSCore.decode_aae_preview` & Scrollable Text Preview):** Verifies `.AAE` plist parsing, full untruncated zlib-compressed adjustment JSON decoding, and scrollable `tk.Text` rendering inside `ios_media.py`.
+- **TC-63 (`IOSCore.map_tool_to_pymobiledevice3`):** Verifies automatic in-process fallback from `idevicepair`/`idevice*` to bundled `pymobiledevice3` on frozen Windows/Linux binaries.
+- **TC-64 (`Find Here` Scoped Search + `Stop`):** Verifies search is scoped to the active directory and subfolders and cancels cleanly via `Stop` (`win._cancel_search_ev`).
+- **TC-65 (`MediaBrowserMixin` Extraction in `ios_media.py`):** Verifies `IOSPhoneController` inherits `MediaBrowserMixin` and passes all 102 unit tests with coverage across `ios_media.py`.
+- **TC-66 (Windows & Linux CI Builds):** `.github/workflows/windows-build.yml` runs all 102 unit tests on `windows-latest`, builds `dist/ios-remote.exe` with Publisher metadata, and verifies frozen CLI/DLL imports.

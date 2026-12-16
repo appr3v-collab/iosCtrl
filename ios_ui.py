@@ -373,6 +373,7 @@ AR_TRANSLATIONS = {
     "Media Root": "جذر الوسائط",
     "Backup PDFs": "ملفات PDF الاحتياطية",
     "Search All:": "بحث شامل:",
+    "Find Here": "بحث هنا",
     "Find All": "بحث الكل",
     "All Apps": "كل التطبيقات",
     "Gallery": "المعرض",

@@ -92,7 +92,7 @@ class TestMediaBrowserAndCoverage(unittest.TestCase):
             s_ent = sbar.winfo_children()[1]
             s_ent.delete(0, "end")
             s_ent.insert(0, "*.pdf")
-            find_btn = [b for b in sbar.winfo_children() if isinstance(b, ttk.Button) and str(b.cget("text")) == "Find All"][0]
+            find_btn = [b for b in sbar.winfo_children() if isinstance(b, ttk.Button) and str(b.cget("text")) in ("Find Here", "Find All")][0]
             find_btn.invoke()
             self.root.update()
             self.assertEqual(lst.size(), 1)
