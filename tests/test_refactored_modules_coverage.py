@@ -101,5 +101,39 @@ class TestRefactoredModulesCoverage(unittest.TestCase):
             self.assertGreater(len(mb_win.winfo_children()), 2)
             mb_win.destroy()
 
+    def test_media_browser_after_load_apps_tuples_dicts_and_all_apps_scan(self):
+        self.app.all_apps = [
+            ("com.example.tupleapp", "Tuple App", "1.0"),
+            {"CFBundleIdentifier": "com.example.dictapp", "CFBundleDisplayName": "Dict App"},
+            "com.example.strapp",
+            ("com.apple.mobilesafari", "Safari", "17.0"),
+        ]
+        def _fake_run(cmd, *args, **kwargs):
+            cmd_s = " ".join(str(x) for x in cmd)
+            if "apps" in cmd_s and "afc" in cmd_s:
+                return MagicMock(returncode=0, stdout="/Documents/notes.pdf\n", stderr="")
+            return MagicMock(returncode=0, stdout="DCIM\nDownloads\n", stderr="")
+
+        with patch("iphone_remote.subprocess.run", side_effect=_fake_run),              patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, args=(), daemon=True: MagicMock(start=lambda: target(*args))
+            self.app.media_browser_dialog()
+            self.root.update()
+            mb_win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            # Verify Scope combobox includes tuple, dict, and str user bundle IDs (excluding com.apple.*)
+            top_bar = mb_win.winfo_children()[0]
+            scope_cb = [w for w in top_bar.winfo_children() if isinstance(w, tk.ttk.Combobox)][0]
+            vals = list(scope_cb.cget("values"))
+            self.assertIn("com.example.tupleapp", vals)
+            self.assertIn("com.example.dictapp", vals)
+            self.assertIn("com.example.strapp", vals)
+            self.assertNotIn("com.apple.mobilesafari", vals)
+
+            # Trigger 'All Apps' scan using the mixed self.all_apps list
+            sbar = mb_win.winfo_children()[2]
+            all_apps_btn = [b for b in sbar.winfo_children() if hasattr(b, "cget") and str(b.cget("text")) == "All Apps"][0]
+            all_apps_btn.invoke()
+            self.root.update()
+            mb_win.destroy()
+
 if __name__ == "__main__":
     unittest.main()
