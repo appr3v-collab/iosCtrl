@@ -376,15 +376,95 @@ class IOSCore:
 
     @staticmethod
     def run_pymobiledevice3_inproc(pym_args):
-        import io, sys, contextlib, threading
+        import io, sys, contextlib, threading, asyncio, inspect
         if IOSCore._INPROC_LOCK is None:
             IOSCore._INPROC_LOCK = threading.Lock()
         with IOSCore._INPROC_LOCK:
+            args = list(pym_args)
+            # Fast-path direct AfcService for `afc ls/pull/push/rm` without typer/rich CLI recursion
+            if len(args) >= 2 and args[0] == "afc" and args[1] in ("ls", "pull", "push", "rm"):
+                try:
+                    from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp
+                    from pymobiledevice3.services.afc import AfcService
+                    sub = args[1]
+                    udid = None
+                    wifi_ip = None
+                    pos = []
+                    i = 2
+                    while i < len(args):
+                        a = args[i]
+                        if a in ("--udid", "-u") and i + 1 < len(args):
+                            udid = args[i + 1]; i += 2; continue
+                        if a == "--mobdev2-host" and i + 1 < len(args):
+                            wifi_ip = args[i + 1]; i += 2; continue
+                        if a in ("-r", "--recursive", "--no-color"):
+                            i += 1; continue
+                        pos.append(a); i += 1
+                    rec = ("-r" in args or "--recursive" in args)
+                    async def _afc_direct():
+                        if wifi_ip:
+                            ld0 = await create_using_tcp(wifi_ip, autopair=False)
+                            uid = getattr(ld0, "udid", None) or getattr(ld0, "identifier", None)
+                            ld = await create_using_tcp(wifi_ip, identifier=uid, autopair=False) if uid else ld0
+                        else:
+                            ld = create_using_usbmux(serial=udid or None)
+                        if inspect.isawaitable(ld):
+                            ld = await ld
+                        afc = AfcService(ld)
+                        async def _run_s(s):
+                            if sub == "ls":
+                                target_p = pos[0] if pos else "/"
+                                if rec and hasattr(s, "walk"):
+                                    out_lines = []
+                                    wres = s.walk(target_p)
+                                    if inspect.isasyncgen(wres):
+                                        async for root_d, dirs, files in wres:
+                                            for fn in list(dirs) + list(files):
+                                                out_lines.append((root_d.rstrip("/") + "/" + fn).replace("//", "/"))
+                                    else:
+                                        for root_d, dirs, files in wres:
+                                            for fn in list(dirs) + list(files):
+                                                out_lines.append((root_d.rstrip("/") + "/" + fn).replace("//", "/"))
+                                    return chr(10).join(out_lines)
+                                items = s.listdir(target_p)
+                                if inspect.isawaitable(items):
+                                    items = await items
+                                return chr(10).join(str(x) for x in items if str(x) not in (".", ".."))
+                            if sub == "pull" and len(pos) >= 2:
+                                r_src, l_dst = pos[0], pos[1]
+                                if os.path.isdir(l_dst):
+                                    l_dst = os.path.join(l_dst, os.path.basename(r_src.rstrip("/")))
+                                res_p = s.pull(r_src, l_dst)
+                                if inspect.isawaitable(res_p):
+                                    await res_p
+                                return f"Pulled {r_src}"
+                            if sub == "push" and len(pos) >= 2:
+                                res_u = s.push(pos[0], pos[1])
+                                if inspect.isawaitable(res_u):
+                                    await res_u
+                                return f"Pushed {pos[1]}"
+                            if sub == "rm" and pos:
+                                res_d = s.rm(pos[0])
+                                if inspect.isawaitable(res_d):
+                                    await res_d
+                                return f"Removed {pos[0]}"
+                            return ""
+                        if hasattr(afc, "__aenter__"):
+                            async with afc as s:
+                                return await _run_s(s)
+                        return await _run_s(afc)
+                    return 0, asyncio.run(_afc_direct())
+                except Exception as afc_exc:
+                    return 1, str(afc_exc)
+
+            os.environ["NO_COLOR"] = "1"
+            os.environ["TERM"] = "dumb"
             buf_out, buf_err = io.StringIO(), io.StringIO()
             old_argv = list(sys.argv)
             rc = 0
             try:
-                sys.argv = ["pymobiledevice3"] + list(pym_args)
+                asyncio.set_event_loop(None)
+                sys.argv = ["pymobiledevice3"] + args
                 from pymobiledevice3.__main__ import main as _pym_main
                 with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
                     try:
