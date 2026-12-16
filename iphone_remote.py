@@ -1024,7 +1024,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     pr.terminate()
                 except Exception:
                     pass
-        subprocess.run(["fusermount", "-u", os.path.expanduser("~/ios_mount")], capture_output=True)
+        if os.name != "nt" and shutil.which("fusermount"): subprocess.run(["fusermount", "-u", os.path.expanduser("~/ios_mount")], capture_output=True)
         self.root.quit()
         self.root.destroy()
 
