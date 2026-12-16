@@ -2725,6 +2725,13 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             self.update_status(f"Saved full audit bundle: {os.path.basename(zip_out)}")
         threading.Thread(target=worker, daemon=True).start()
 
+if os.name == "nt":
+    _orig_popen = subprocess.Popen
+    def _win_no_window_popen(*args, **kwargs):
+        kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        return _orig_popen(*args, **kwargs)
+    subprocess.Popen = _win_no_window_popen
+
 def _pym_base_cmd():
     if getattr(sys, "frozen", False):
         return [sys.executable, "-m", "pymobiledevice3"]
@@ -2739,6 +2746,8 @@ def _pym_base_cmd():
     return [os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")]
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
     if len(sys.argv) >= 3 and sys.argv[1] == "-m" and sys.argv[2] == "pymobiledevice3":
         from pymobiledevice3.__main__ import main as _pym_main
         sys.argv = ["pymobiledevice3"] + sys.argv[3:]
