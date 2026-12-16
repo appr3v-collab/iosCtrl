@@ -143,15 +143,27 @@ def build_ui(app):
     ttk.Label(p_row, text="Preset:").pack(side="left", padx=(0, 4))
     presets = {
         "Device Summary (ideviceinfo)": "ideviceinfo",
+        "iOS Version & Build": "ideviceinfo -k ProductVersion",
+        "Storage & Disk Usage": "ideviceinfo -q com.apple.disk_usage",
         "Battery GasGauge": "idevicediagnostics diagnostics GasGauge",
+        "Battery Charge & Status": "ideviceinfo -q com.apple.mobile.battery",
+        "Wi-Fi & Network Info": "ideviceinfo -k WiFiAddress",
+        "Activation & MDM State": "ideviceinfo -k ActivationState",
+        "Developer Mode Status": "ideviceinfo -q com.apple.security.mac.amfi",
+        "Backup & Encryption Status": "ideviceinfo -q com.apple.mobile.backup",
+        "Wi-Fi Sync & iTunes Status": "ideviceinfo -q com.apple.mobile.iTunes",
         "Installed User Apps": "ideviceinstaller list",
+        "System Apps List": "pymobiledevice3 apps list --system",
         "Provisioning Profiles": "ideviceprovision list",
+        "Crash Reports List": "pymobiledevice3 crash ls /",
         "Device Date & Time": "idevicedate",
+        "IORegistry Power & Thermal": "idevicediagnostics ioregentry IOPMPowerSource",
     }
     preset_var = tk.StringVar(value="Device Summary (ideviceinfo)")
     pcb = ttk.Combobox(p_row, textvariable=preset_var, state="readonly", values=list(presets.keys()))
     pcb.pack(side="left", fill="x", expand=True, padx=4)
     pcb.bind("<<ComboboxSelected>>", lambda e: app.custom_cmd_var.set(presets.get(preset_var.get(), "ideviceinfo")))
+    app.diag_presets = presets
 
     c_row = ttk.Frame(diag_f)
     c_row.pack(fill="x", padx=8, pady=4)

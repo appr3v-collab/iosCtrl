@@ -135,5 +135,16 @@ class TestRefactoredModulesCoverage(unittest.TestCase):
             self.root.update()
             mb_win.destroy()
 
+    def test_cli_diagnostics_presets_and_key_domain_mapping(self):
+        presets = getattr(self.app, "diag_presets", {})
+        self.assertGreaterEqual(len(presets), 15)
+        self.assertIn("Storage & Disk Usage", presets)
+        self.assertIn("Developer Mode Status", presets)
+        self.assertIn("Crash Reports List", presets)
+        base = ["/usr/bin/pymobiledevice3"]
+        self.assertIn("com.apple.disk_usage", IOSCore.map_tool_to_wifi_pymobiledevice3(base, "ideviceinfo", ["-q", "com.apple.disk_usage"], "192.168.1.10"))
+        self.assertIn("ProductVersion", IOSCore.map_tool_to_wifi_pymobiledevice3(base, "ideviceinfo", ["-k", "ProductVersion"], "192.168.1.10"))
+        self.assertIn("ProductVersion", IOSCore.map_tool_to_pymobiledevice3("ideviceinfo", ["-k", "ProductVersion"], None))
+
 if __name__ == "__main__":
     unittest.main()

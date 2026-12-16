@@ -331,8 +331,12 @@ class IOSCore:
     def map_tool_to_wifi_pymobiledevice3(base_cmd, tool, args, ip):
         _pbase = list(base_cmd)
         if tool == "ideviceinfo":
-            if "-q" in args and "com.apple.mobile.battery" in args:
-                return _pbase + ["lockdown", "get", "com.apple.mobile.battery", "--mobdev2-host", ip]
+            if "-q" in args:
+                dom = args[args.index("-q") + 1] if args.index("-q") + 1 < len(args) else ""
+                return _pbase + ["lockdown", "get", dom, "--mobdev2-host", ip] if dom else _pbase + ["lockdown", "info", "--mobdev2-host", ip]
+            if "-k" in args:
+                key = args[args.index("-k") + 1] if args.index("-k") + 1 < len(args) else ""
+                return _pbase + ["lockdown", "get", "--key", key, "--mobdev2-host", ip] if key else _pbase + ["lockdown", "info", "--mobdev2-host", ip]
             return _pbase + ["lockdown", "info", "--mobdev2-host", ip]
         if tool == "ideviceinstaller":
             if args and args[0] == "list":
@@ -376,8 +380,12 @@ class IOSCore:
                 return base + ["lockdown", "wifi-connections", args[1]] + u_flag
             return base + ["lockdown", sub] + u_flag
         if tool == "ideviceinfo":
-            if "-q" in args and "com.apple.mobile.battery" in args:
-                return base + ["lockdown", "get", "com.apple.mobile.battery"] + u_flag
+            if "-q" in args:
+                dom = args[args.index("-q") + 1] if args.index("-q") + 1 < len(args) else ""
+                return base + ["lockdown", "get", dom] + u_flag if dom else base + ["lockdown", "info"] + u_flag
+            if "-k" in args:
+                key = args[args.index("-k") + 1] if args.index("-k") + 1 < len(args) else ""
+                return base + ["lockdown", "get", "--key", key] + u_flag if key else base + ["lockdown", "info"] + u_flag
             return base + ["lockdown", "info"] + u_flag
         if tool == "ideviceinstaller":
             if args and args[0] == "list":
