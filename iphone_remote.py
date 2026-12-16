@@ -767,7 +767,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         def worker():
             try:
                 subprocess.run(["fusermount", "-u", mnt], capture_output=True)
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                res = _run_cmd_portable(cmd, timeout=10)
                 if res.returncode == 0:
                     self.update_status(f"Mounted iOS files at {mnt}")
                     subprocess.Popen(["xdg-open", mnt], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -820,7 +820,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 cmd = [pym, "developer", "dvt", "sysmon", "process", "single"]
                 if udid and udid != "No iOS devices found":
                     cmd.extend(["--udid", udid])
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                res = _run_cmd_portable(cmd, timeout=10)
                 if res.returncode != 0 or not res.stdout.strip():
                     fb = [pym, "developer", "dvt", "proclist"] + (["--udid", udid] if udid and udid != "No iOS devices found" else [])
                     res = subprocess.run(fb, capture_output=True, text=True, timeout=10)
@@ -868,7 +868,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 cmd = [_pym_bin(), "webinspector", "opened-tabs"]
                 if udid and udid != "No iOS devices found":
                     cmd.extend(["--udid", udid])
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                res = _run_cmd_portable(cmd, timeout=10)
                 out = res.stdout.strip() or res.stderr.strip() or "(No open inspectable tabs found)"
                 self.root.after(0, lambda: (box.delete("1.0", "end"), box.insert("1.0", out)))
             threading.Thread(target=worker, daemon=True).start()
@@ -935,7 +935,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             if udid and udid != "No iOS devices found":
                 cmd.extend(["--udid", udid])
             def worker():
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                res = _run_cmd_portable(cmd, timeout=10)
                 out = res.stdout.strip() or res.stderr.strip() or "(No configuration or SSL root profiles installed)"
                 self.root.after(0, lambda: (self.diag_out.delete("1.0", "end"), self.diag_out.insert("1.0", out), self.update_status("SSL / Configuration profiles loaded in console.")))
             threading.Thread(target=worker, daemon=True).start()
@@ -1075,7 +1075,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             else:
                 cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=self.use_wifi.get())
             try:
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+                res = _run_cmd_portable(cmd, timeout=timeout)
                 out = res.stdout.strip() or res.stderr.strip()
                 if res.returncode != 0 and out:
                     if IOSCore.is_device_locked(out):
@@ -1119,7 +1119,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 except Exception:
                     pass
                 try:
-                    res = subprocess.run(_pym_base_cmd() + ["usbmux", "list", "--no-color"], capture_output=True, text=True, timeout=6)
+                    res = _run_cmd_portable(_pym_base_cmd() + ["usbmux", "list", "--no-color"], timeout=6)
                     for u in IOSCore.parse_pymobiledevice3_usbmux(res.stdout):
                         if u not in udids:
                             udids.append(u)
@@ -1175,7 +1175,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         if udid and udid != "No iOS devices found":
             cmd.extend(["--udid", udid])
         def worker():
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            res = _run_cmd_portable(cmd, timeout=10)
             if res.returncode == 0:
                 self.update_status("Wi-Fi sync enabled! You can unplug USB and click Refresh.")
             else:
@@ -1336,7 +1336,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 cmd.extend(["--mobdev2-host", udid.split()[0]])
             elif udid and udid != "No iOS devices found":
                 cmd.extend(["--udid", udid])
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            res = _run_cmd_portable(cmd, timeout=10)
             raw = res.stdout.strip() or res.stderr.strip()
             if res.returncode != 0 or not raw:
                 _, raw = IOSCore.run_sync("idevicediagnostics", ["diagnostics", "GasGauge"], udid=udid, use_network=self.use_wifi.get(), timeout=6)
@@ -1480,7 +1480,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             cmd.extend(["--udid", udid])
         self.update_status(f"Extracting icon for {bid}...")
         def worker():
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            res = _run_cmd_portable(cmd, timeout=10)
             if res.returncode == 0 and os.path.exists(out_png):
                 self.update_status(f"Saved icon: {os.path.basename(out_png)}")
             else:
@@ -2737,6 +2737,12 @@ if os.name == "nt":
         kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
         return _orig_popen(*args, **kwargs)
     subprocess.Popen = _win_no_window_popen
+
+def _run_cmd_portable(cmd, timeout=12):
+    if getattr(sys, "frozen", False) and os.name == "nt" and len(cmd) >= 3 and cmd[1] == "-m" and cmd[2] == "pymobiledevice3":
+        rc, out = IOSCore.run_pymobiledevice3_inproc(cmd[3:])
+        return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr="" if rc == 0 else out)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 def _pym_base_cmd():
     if getattr(sys, "frozen", False):

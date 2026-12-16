@@ -317,10 +317,37 @@ class IOSCore:
         return None
 
     @staticmethod
+    def run_pymobiledevice3_inproc(pym_args):
+        import io, sys, contextlib
+        buf_out, buf_err = io.StringIO(), io.StringIO()
+        old_argv = list(sys.argv)
+        rc = 0
+        try:
+            sys.argv = ["pymobiledevice3"] + list(pym_args)
+            from pymobiledevice3.__main__ import main as _pym_main
+            with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
+                try:
+                    _pym_main()
+                except SystemExit as se:
+                    rc = int(se.code) if isinstance(se.code, int) else (0 if se.code is None else 1)
+        except Exception as exc:
+            rc = 1
+            buf_err.write(str(exc))
+        finally:
+            sys.argv = old_argv
+        out_s = buf_out.getvalue().strip()
+        err_s = buf_err.getvalue().strip()
+        return rc, (out_s or err_s)
+
+    @staticmethod
     def run_sync(tool, args, udid=None, use_network=True, timeout=10):
         if shutil.which(tool) is None:
             pym_cmd = IOSCore.map_tool_to_pymobiledevice3(tool, args, udid=udid)
             if pym_cmd:
+                import sys
+                if getattr(sys, "frozen", False) and os.name == "nt" and "-m" in pym_cmd and "pymobiledevice3" in pym_cmd:
+                    idx = pym_cmd.index("pymobiledevice3") + 1
+                    return IOSCore.run_pymobiledevice3_inproc(pym_cmd[idx:])
                 res = subprocess.run(pym_cmd, capture_output=True, text=True, timeout=timeout)
                 return res.returncode, (res.stdout.strip() or res.stderr.strip())
         cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=use_network)
