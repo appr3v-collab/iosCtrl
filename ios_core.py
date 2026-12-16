@@ -316,28 +316,33 @@ class IOSCore:
             return base + ["provision", "list"] + u_flag
         return None
 
+    _INPROC_LOCK = None
+
     @staticmethod
     def run_pymobiledevice3_inproc(pym_args):
-        import io, sys, contextlib
-        buf_out, buf_err = io.StringIO(), io.StringIO()
-        old_argv = list(sys.argv)
-        rc = 0
-        try:
-            sys.argv = ["pymobiledevice3"] + list(pym_args)
-            from pymobiledevice3.__main__ import main as _pym_main
-            with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
-                try:
-                    _pym_main()
-                except SystemExit as se:
-                    rc = int(se.code) if isinstance(se.code, int) else (0 if se.code is None else 1)
-        except Exception as exc:
-            rc = 1
-            buf_err.write(str(exc))
-        finally:
-            sys.argv = old_argv
-        out_s = buf_out.getvalue().strip()
-        err_s = buf_err.getvalue().strip()
-        return rc, (out_s or err_s)
+        import io, sys, contextlib, threading
+        if IOSCore._INPROC_LOCK is None:
+            IOSCore._INPROC_LOCK = threading.Lock()
+        with IOSCore._INPROC_LOCK:
+            buf_out, buf_err = io.StringIO(), io.StringIO()
+            old_argv = list(sys.argv)
+            rc = 0
+            try:
+                sys.argv = ["pymobiledevice3"] + list(pym_args)
+                from pymobiledevice3.__main__ import main as _pym_main
+                with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
+                    try:
+                        _pym_main()
+                    except SystemExit as se:
+                        rc = int(se.code) if isinstance(se.code, int) else (0 if se.code is None else 1)
+            except Exception as exc:
+                rc = 1
+                buf_err.write(str(exc))
+            finally:
+                sys.argv = old_argv
+            out_s = buf_out.getvalue().strip()
+            err_s = buf_err.getvalue().strip()
+            return rc, (out_s or err_s)
 
     @staticmethod
     def run_sync(tool, args, udid=None, use_network=True, timeout=10):

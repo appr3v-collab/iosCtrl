@@ -2745,6 +2745,16 @@ if os.name == "nt":
         return _orig_popen(*args, **kwargs)
     subprocess.Popen = _win_no_window_popen
 
+if os.name == "nt":
+    _orig_subproc_run = subprocess.run
+    def _win_frozen_subproc_run(cmd, *args, **kwargs):
+        if getattr(sys, "frozen", False) and isinstance(cmd, (list, tuple)) and len(cmd) >= 3 and str(cmd[0]) == str(sys.executable) and cmd[1] == "-m" and cmd[2] == "pymobiledevice3":
+            rc, out = IOSCore.run_pymobiledevice3_inproc(list(cmd[3:]))
+            return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr="" if rc == 0 else out)
+        kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        return _orig_subproc_run(cmd, *args, **kwargs)
+    subprocess.run = _win_frozen_subproc_run
+
 def _run_cmd_portable(cmd, timeout=12):
     if getattr(sys, "frozen", False) and os.name == "nt" and len(cmd) >= 3 and cmd[1] == "-m" and cmd[2] == "pymobiledevice3":
         rc, out = IOSCore.run_pymobiledevice3_inproc(cmd[3:])
