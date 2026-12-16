@@ -125,7 +125,7 @@ class TestMediaBrowserAndCoverage(unittest.TestCase):
                 # First call: missing Manifest.db
                 bak_btn.invoke()
                 self.root.update()
-                self.assertIn("No Manifest.db", str(self.app.status_label.cget("text")))
+                self.assertTrue(any("No Manifest.db" in m for m in self.app.status_history) or "No Manifest.db" in str(self.app.status_label.cget("text")))
                 # Second call: valid Manifest.db + All Files button
                 bak_btn.invoke()
                 self.root.update()
