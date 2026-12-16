@@ -328,6 +328,36 @@ class IOSCore:
         return procs
 
     @staticmethod
+    def map_tool_to_wifi_pymobiledevice3(base_cmd, tool, args, ip):
+        _pbase = list(base_cmd)
+        if tool == "ideviceinfo":
+            if "-q" in args and "com.apple.mobile.battery" in args:
+                return _pbase + ["lockdown", "get", "com.apple.mobile.battery", "--mobdev2-host", ip]
+            return _pbase + ["lockdown", "info", "--mobdev2-host", ip]
+        if tool == "ideviceinstaller":
+            if args and args[0] == "list":
+                return _pbase + ["apps", "list", "--mobdev2-host", ip]
+            if len(args) >= 2 and args[0] == "install":
+                return _pbase + ["apps", "install", "--mobdev2-host", ip, args[1]]
+            if len(args) >= 2 and args[0] == "uninstall":
+                return _pbase + ["apps", "uninstall", "--mobdev2-host", ip, args[1]]
+        if tool == "idevicediagnostics" and args:
+            if args[0] == "diagnostics":
+                return _pbase + ["diagnostics", "battery", "single", "--mobdev2-host", ip]
+            return _pbase + ["diagnostics", args[0], "--mobdev2-host", ip]
+        if tool == "idevicescreenshot" and args:
+            return _pbase + ["developer", "dvt", "screenshot", "--mobdev2-host", ip, args[-1]]
+        if tool == "idevicecrashreport" and args:
+            return _pbase + ["crash", "pull", "--mobdev2-host", ip, args[-1]]
+        if tool == "idevicebackup2" and args:
+            return _pbase + ["backup2"] + list(args) + ["--mobdev2-host", ip]
+        if tool == "idevicename" and args:
+            return _pbase + ["lockdown", "set-value", "DeviceName", args[0], "--mobdev2-host", ip]
+        if tool == "ideviceprovision" and args:
+            return _pbase + ["provision", "list", "--mobdev2-host", ip]
+        return None
+
+    @staticmethod
     def map_tool_to_pymobiledevice3(tool, args, udid=None):
         import sys
         if getattr(sys, "frozen", False):
@@ -497,7 +527,7 @@ import shutil
 import socket
 from pathlib import Path
 
-VENV_PYMOBILEDEVICE3 = "/home/abbas/pyProjects/iosCtrl/.venv/bin/pymobiledevice3"
+VENV_PYMOBILEDEVICE3 = str(Path(__file__).resolve().parent / ".venv" / "bin" / "pymobiledevice3")
 TUNNELD_HOST = "127.0.0.1"
 TUNNELD_PORT = 49151
 
@@ -748,7 +778,9 @@ class UserManualHelper:
     """Stateless helper for loading in-app user manual text from USER_MANUAL.md."""
 
     @staticmethod
-    def load_manual_text(manual_path: str = "/home/abbas/pyProjects/iosCtrl/USER_MANUAL.md") -> str:
+    def load_manual_text(manual_path: str | None = None) -> str:
+        if not manual_path:
+            manual_path = str(Path(__file__).resolve().parent / "USER_MANUAL.md")
         from pathlib import Path
         p = Path(manual_path)
         if not p.exists():

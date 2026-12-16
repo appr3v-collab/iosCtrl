@@ -44,6 +44,23 @@ install-desktop:
 	@chmod +x $(DESKTOP_FILE)
 
 clean:
-	rm -rf build __pycache__ *.spec
+	rm -rf __pycache__
 
 all: build install-desktop clean
+
+fast:
+	.venv/bin/python -m unittest discover -q -p "test_*.py"
+	.venv/bin/python -m PyInstaller --noconfirm --onedir --windowed \
+		--name ios-remote-fast \
+		--collect-all sv_ttk \
+		--collect-all tkinterdnd2 \
+		--collect-all pillow_heif \
+		--collect-all pymobiledevice3 \
+		--collect-all zeroconf \
+		--recursive-copy-metadata pymobiledevice3 \
+		--hidden-import PIL._tkinter_finder \
+		--hidden-import arabic_reshaper \
+		--hidden-import bidi.algorithm \
+		--add-data "USER_MANUAL.md:." \
+		--add-data "USER_MANUAL_AR.md:." \
+		iphone_remote.py
