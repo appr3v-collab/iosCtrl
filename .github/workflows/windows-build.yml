@@ -45,6 +45,7 @@ jobs:
             --collect-all tkinterdnd2 `
             --collect-all pillow_heif `
             --collect-all pymobiledevice3 `
+            --collect-all zeroconf `
             --collect-all pytun_pmd3 `
             --collect-all ipsw_parser `
             --collect-all pyimg4 `

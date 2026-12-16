@@ -584,7 +584,6 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
         ios_ui.build_ui(self)
         self._wrap_toplevel_i18n()
         self.root.bind("<Map>", self._auto_localize_toplevel, add="+")
-        self.root.bind("<Configure>", self._auto_localize_toplevel, add="+")
 
         self.root.after(200, self.refresh_devices)
         self.root.after(2000, self.poll_telemetry)
@@ -1037,7 +1036,7 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     pr.terminate()
                 except Exception:
                     pass
-        if os.name != "nt" and shutil.which("fusermount"): subprocess.run(["fusermount", "-u", os.path.expanduser("~/ios_mount")], capture_output=True)
+        if os.name != "nt" and shutil.which("fusermount"): subprocess.run(["fusermount", "-u", os.path.expanduser("~/ios_mount")], capture_output=True, timeout=1)
         try:
             self.root.quit()
             self.root.destroy()
@@ -1154,22 +1153,29 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                         for addr_obj in addrs:
                             ip_s = str(getattr(addr_obj, "ip", addr_obj) or "").strip()
                             if IOSCore.is_wifi_ip_target(ip_s) and not any(u.startswith(ip_s) for u in udids):
-                                label = f"{ip_s} ({host_s})" if host_s else f"{ip_s} (Wi-Fi)"
-                                udids.append(label)
+                                udids.append(f"{ip_s} ({host_s})" if host_s else f"{ip_s} (Wi-Fi)")
                 except Exception:
                     pass
-                try:
-                    import asyncio
-                    from pymobiledevice3.bonjour import browse_mobdev2
-                    b_res = asyncio.run(browse_mobdev2(timeout=2.0))
-                    for item in (b_res or []):
-                        ips = getattr(item, "ips", None) or []
-                        for ip_obj in ips:
-                            ip_s = str(ip_obj).strip()
-                            if IOSCore.is_wifi_ip_target(ip_s) and not any(u.startswith(ip_s) for u in udids):
-                                udids.append(f"{ip_s} (Wi-Fi)")
-                except Exception:
-                    pass
+                # Pure-socket UDP 5353 mDNS fallback if zeroconf/avahi is unavailable
+                if not any(IOSCore.is_wifi_ip_target(u) for u in udids):
+                    try:
+                        import socket, struct
+                        q = b"\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x0e_apple-mobdev2\x04_tcp\x05local\x00\x00\x0c\x00\x01"
+                        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+                        sock.settimeout(1.5)
+                        sock.sendto(q, ("224.0.0.251", 5353))
+                        end_t = time.time() + 1.5
+                        while time.time() < end_t:
+                            try:
+                                pkt, addr = sock.recvfrom(4096)
+                                ip_s = addr[0]
+                                if b"_apple-mobdev2" in pkt and IOSCore.is_wifi_ip_target(ip_s) and not any(u.startswith(ip_s) for u in udids):
+                                    udids.append(f"{ip_s} (Wi-Fi)")
+                            except socket.timeout:
+                                break
+                        sock.close()
+                    except Exception:
+                        pass
             def update_ui():
                 if udids:
                     self.device_combo["values"] = udids

@@ -26,6 +26,7 @@ build: test
 		--collect-all tkinterdnd2 \
 		--collect-all pillow_heif \
 		--collect-all pymobiledevice3 \
+		--collect-all zeroconf \
 		--collect-all ipsw_parser \
 		--collect-all pyimg4 \
 		--collect-all developer_disk_image \
