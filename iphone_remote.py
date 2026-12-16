@@ -1064,6 +1064,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             if IOSCore.is_wifi_ip_target(udid):
                 ip = udid.split()[0]
                 cmd = self._pym_cmd_for_wifi_ip(tool, args, ip) or IOSCore.build_cmd(tool, args, udid=ip, use_network=True)
+            elif shutil.which(tool) is None:
+                cmd = IOSCore.map_tool_to_pymobiledevice3(tool, args, udid=udid) or IOSCore.build_cmd(tool, args, udid=udid, use_network=self.use_wifi.get())
             else:
                 cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=self.use_wifi.get())
             try:
@@ -1101,10 +1103,17 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                     pass
             if self.use_wifi.get() or not udids:
                 try:
-                    pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-                    if not os.path.exists(pym):
-                        pym = os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")
-                    res = subprocess.run([pym, "usbmux", "list"], capture_output=True, text=True, timeout=6)
+                    import asyncio
+                    from pymobiledevice3.usbmux import list_devices
+                    devs = asyncio.run(list_devices())
+                    for d in devs:
+                        u = str(getattr(d, "serial", "") or "").strip()
+                        if u and u not in udids:
+                            udids.append(u)
+                except Exception:
+                    pass
+                try:
+                    res = subprocess.run(_pym_base_cmd() + ["usbmux", "list", "--no-color"], capture_output=True, text=True, timeout=6)
                     for u in IOSCore.parse_pymobiledevice3_usbmux(res.stdout):
                         if u not in udids:
                             udids.append(u)
@@ -1155,10 +1164,8 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
     def enable_wifi_sync(self):
         self.update_status("Enabling Wi-Fi sync over USB...")
-        _pbase = _pym_base_cmd()
-        pym = _pbase[0]
         udid = self.selected_udid.get()
-        cmd = [pym, "lockdown", "wifi-connections", "on"]
+        cmd = _pym_base_cmd() + ["lockdown", "wifi-connections", "on"]
         if udid and udid != "No iOS devices found":
             cmd.extend(["--udid", udid])
         def worker():

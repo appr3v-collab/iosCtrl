@@ -85,5 +85,16 @@ class TestErrorPathsAndTimeouts(unittest.TestCase):
             self.assertEqual(out, "SUCCESS")
             self.assertIn("pymobiledevice3", " ".join(mock_r.call_args[0][0]))
 
+
+    def test_windows_pair_and_refresh_devices_without_libimobiledevice(self):
+        self.app.selected_udid.set("00008101-001D71123C2A001E")
+        with patch("iphone_remote.shutil.which", return_value=None),              patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout='[{"UniqueDeviceID": "00008101-001D71123C2A001E"}]', stderr="")) as mock_run,              patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, args=(), daemon=True: MagicMock(start=lambda: target(*args))
+            self.app.pair_device()
+            self.app.refresh_devices()
+            self.root.update()
+            ran_cmds = [" ".join(str(x) for x in c[0][0]) for c in mock_run.call_args_list]
+            self.assertTrue(any("lockdown" in c and "pair" in c for c in ran_cmds))
+
 if __name__ == "__main__":
     unittest.main()
