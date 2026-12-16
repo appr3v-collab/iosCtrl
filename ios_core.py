@@ -272,7 +272,57 @@ class IOSCore:
         return procs
 
     @staticmethod
+    def map_tool_to_pymobiledevice3(tool, args, udid=None):
+        import sys
+        if getattr(sys, "frozen", False):
+            base = [sys.executable, "-m", "pymobiledevice3"]
+        elif os.name == "nt":
+            win_pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "Scripts", "pymobiledevice3.exe")
+            base = [win_pym] if os.path.exists(win_pym) else [sys.executable, "-m", "pymobiledevice3"]
+        else:
+            nix_pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
+            base = [nix_pym] if os.path.exists(nix_pym) else ([shutil.which("pymobiledevice3")] if shutil.which("pymobiledevice3") else [sys.executable, "-m", "pymobiledevice3"])
+
+        u_flag = ["--udid", udid] if (udid and udid != "No iOS devices found") else []
+        if tool == "idevicepair":
+            sub = args[0] if args else "pair"
+            if sub == "wifi" and len(args) >= 2:
+                return base + ["lockdown", "wifi-connections", args[1]] + u_flag
+            return base + ["lockdown", sub] + u_flag
+        if tool == "ideviceinfo":
+            if "-q" in args and "com.apple.mobile.battery" in args:
+                return base + ["lockdown", "get", "com.apple.mobile.battery"] + u_flag
+            return base + ["lockdown", "info"] + u_flag
+        if tool == "ideviceinstaller":
+            if args and args[0] == "list":
+                return base + ["apps", "list"] + u_flag
+            if len(args) >= 2 and args[0] == "install":
+                return base + ["apps", "install"] + u_flag + [args[1]]
+            if len(args) >= 2 and args[0] == "uninstall":
+                return base + ["apps", "uninstall"] + u_flag + [args[1]]
+        if tool == "idevicediagnostics" and args:
+            if args[0] == "diagnostics":
+                return base + ["diagnostics", "battery", "single"] + u_flag
+            return base + ["diagnostics", args[0]] + u_flag
+        if tool == "idevicescreenshot" and args:
+            return base + ["developer", "dvt", "screenshot"] + u_flag + [args[-1]]
+        if tool == "idevicecrashreport" and args:
+            return base + ["crash", "pull"] + u_flag + [args[-1]]
+        if tool == "idevicebackup2" and args:
+            return base + ["backup2"] + args + u_flag
+        if tool == "idevicename" and args:
+            return base + ["lockdown", "set-value", "DeviceName", args[0]] + u_flag
+        if tool == "ideviceprovision" and args:
+            return base + ["provision", "list"] + u_flag
+        return None
+
+    @staticmethod
     def run_sync(tool, args, udid=None, use_network=True, timeout=10):
+        if shutil.which(tool) is None:
+            pym_cmd = IOSCore.map_tool_to_pymobiledevice3(tool, args, udid=udid)
+            if pym_cmd:
+                res = subprocess.run(pym_cmd, capture_output=True, text=True, timeout=timeout)
+                return res.returncode, (res.stdout.strip() or res.stderr.strip())
         cmd = IOSCore.build_cmd(tool, args, udid=udid, use_network=use_network)
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         return res.returncode, (res.stdout.strip() or res.stderr.strip())

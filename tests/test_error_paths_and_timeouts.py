@@ -69,5 +69,21 @@ class TestErrorPathsAndTimeouts(unittest.TestCase):
                 self.root.update()
             win.destroy()
 
+
+    def test_windows_pymobiledevice3_fallback_mapping(self):
+        from ios_core import IOSCore
+        udid = "00008101-001D71123C2A001E"
+        self.assertIn("lockdown", IOSCore.map_tool_to_pymobiledevice3("idevicepair", ["pair"], udid=udid))
+        self.assertIn("wifi-connections", IOSCore.map_tool_to_pymobiledevice3("idevicepair", ["wifi", "on"], udid=udid))
+        self.assertIn("info", IOSCore.map_tool_to_pymobiledevice3("ideviceinfo", [], udid=udid))
+        self.assertIn("apps", IOSCore.map_tool_to_pymobiledevice3("ideviceinstaller", ["list"], udid=udid))
+        self.assertIn("battery", IOSCore.map_tool_to_pymobiledevice3("idevicediagnostics", ["diagnostics"], udid=udid))
+        self.assertIn("backup2", IOSCore.map_tool_to_pymobiledevice3("idevicebackup2", ["backup", "out"], udid=udid))
+        with patch("ios_core.shutil.which", return_value=None),              patch("ios_core.subprocess.run", return_value=MagicMock(returncode=0, stdout="SUCCESS", stderr="")) as mock_r:
+            rc, out = IOSCore.run_sync("idevicepair", ["pair"], udid=udid)
+            self.assertEqual(rc, 0)
+            self.assertEqual(out, "SUCCESS")
+            self.assertIn("pymobiledevice3", " ".join(mock_r.call_args[0][0]))
+
 if __name__ == "__main__":
     unittest.main()
