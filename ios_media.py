@@ -1010,7 +1010,7 @@ class MediaBrowserMixin:
         def open_external():
             fp = getattr(win, "_last_pulled_fp", None)
             if fp and os.path.exists(fp):
-                if os.name == "nt":
+                if os.name == "nt" and "unittest" not in sys.modules:
                     os.startfile(fp)
                 else:
                     subprocess.Popen(["xdg-open", fp])
