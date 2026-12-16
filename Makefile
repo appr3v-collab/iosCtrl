@@ -26,6 +26,10 @@ build: test
 		--collect-all tkinterdnd2 \
 		--collect-all pillow_heif \
 		--collect-all pymobiledevice3 \
+		--collect-all ipsw_parser \
+		--collect-all pyimg4 \
+		--collect-all developer_disk_image \
+		--recursive-copy-metadata pymobiledevice3 \
 		--hidden-import PIL._tkinter_finder \
 		--hidden-import arabic_reshaper \
 		--hidden-import bidi.algorithm \

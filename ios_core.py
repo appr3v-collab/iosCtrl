@@ -406,7 +406,7 @@ class IOSCore:
             pym_cmd = IOSCore.map_tool_to_pymobiledevice3(tool, args, udid=udid)
             if pym_cmd:
                 import sys
-                if getattr(sys, "frozen", False) and os.name == "nt" and "-m" in pym_cmd and "pymobiledevice3" in pym_cmd:
+                if getattr(sys, "frozen", False) and "-m" in pym_cmd and "pymobiledevice3" in pym_cmd:
                     idx = pym_cmd.index("pymobiledevice3") + 1
                     return IOSCore.run_pymobiledevice3_inproc(pym_cmd[idx:])
                 res = subprocess.run(pym_cmd, capture_output=True, text=True, timeout=timeout)
