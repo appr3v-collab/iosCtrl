@@ -1147,13 +1147,15 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
                 try:
                     import asyncio
                     from pymobiledevice3.bonjour import browse_mobdev2
-                    b_res = asyncio.run(browse_mobdev2(timeout=2.0))
+                    b_res = asyncio.run(browse_mobdev2(timeout=2.5))
                     for item in (b_res or []):
-                        ips = getattr(item, "ips", None) or []
-                        for ip_obj in ips:
-                            ip_s = str(ip_obj).strip()
+                        host_s = str(getattr(item, "host", "") or "").rstrip(".")
+                        addrs = getattr(item, "addresses", None) or getattr(item, "ips", None) or []
+                        for addr_obj in addrs:
+                            ip_s = str(getattr(addr_obj, "ip", addr_obj) or "").strip()
                             if IOSCore.is_wifi_ip_target(ip_s) and not any(u.startswith(ip_s) for u in udids):
-                                udids.append(f"{ip_s} (Wi-Fi)")
+                                label = f"{ip_s} ({host_s})" if host_s else f"{ip_s} (Wi-Fi)"
+                                udids.append(label)
                 except Exception:
                     pass
                 try:
