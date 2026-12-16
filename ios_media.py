@@ -49,6 +49,191 @@ messagebox = _MessageboxProxy()
 class MediaBrowserMixin:
     """Universal iOS Media & File Browser (AFC / HouseArrest / Backup Extractor / Gallery)."""
 
+    def _open_backup_manifest_explorer(self, win):
+        bdir = filedialog.askdirectory(title="Select Local iPhone Backup Folder (containing Manifest.db)")
+        if not bdir:
+            return
+        sub_dirs = [os.path.join(bdir, d) for d in os.listdir(bdir) if os.path.exists(os.path.join(bdir, d, "Manifest.db"))]
+        target_b = sub_dirs[0] if sub_dirs else bdir
+        manifest_fp = os.path.join(target_b, "Manifest.db")
+        if not os.path.exists(manifest_fp):
+            self.update_status("No Manifest.db found in selected backup folder.")
+            return
+        bwin = tk.Toplevel(win)
+        bwin.title("iOS Backup Domain & All-Files Explorer (Manifest.db)")
+        bwin.geometry("840x480")
+        q_var = tk.StringVar(value="")
+        dom_var = tk.StringVar(value="All Domains")
+        top_b = ttk.Frame(bwin)
+        top_b.pack(fill="x", padx=10, pady=(10, 4))
+        ttk.Label(top_b, text="Domain:").pack(side="left", padx=(0, 4))
+        dom_cb = ttk.Combobox(top_b, textvariable=dom_var, width=28, state="readonly", values=["All Domains"])
+        dom_cb.pack(side="left", padx=(0, 6))
+        ttk.Label(top_b, text="Filter:").pack(side="left", padx=(0, 4))
+        q_ent = ttk.Entry(top_b, textvariable=q_var)
+        q_ent.pack(side="left", fill="x", expand=True, padx=4)
+
+        mid_b = ttk.Frame(bwin)
+        mid_b.pack(fill="both", expand=True, padx=10, pady=4)
+        ysb_b = ttk.Scrollbar(mid_b, orient="vertical")
+        blst = tk.Listbox(mid_b, selectmode="extended", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#f5f5f5", yscrollcommand=ysb_b.set)
+        ysb_b.config(command=blst.yview)
+        ysb_b.pack(side="right", fill="y")
+        blst.pack(side="left", fill="both", expand=True)
+        rows_cache = []
+
+        def load_domains():
+            import sqlite3
+            try:
+                conn = sqlite3.connect(manifest_fp)
+                doms = sorted([r[0] for r in conn.execute("SELECT DISTINCT domain FROM Files WHERE flags=1 AND domain IS NOT NULL").fetchall() if r[0]])
+                conn.close()
+                dom_cb["values"] = ["All Domains"] + doms
+            except Exception:
+                pass
+
+        def query_manifest(evt=None):
+            import sqlite3
+            flt = q_var.get().strip().lower()
+            sel_dom = dom_var.get()
+            rows_cache.clear()
+            blst.delete(0, "end")
+            try:
+                conn = sqlite3.connect(manifest_fp)
+                if sel_dom and sel_dom != "All Domains":
+                    cur_m = conn.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags=1 AND domain=?", (sel_dom,))
+                else:
+                    cur_m = conn.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags=1")
+                for fid, dom, rpath in cur_m.fetchall():
+                    if not rpath:
+                        continue
+                    if flt and flt not in rpath.lower() and flt not in (dom or "").lower():
+                        continue
+                    rows_cache.append((fid, dom or "", rpath))
+                    blst.insert("end", f"[{dom}]  {rpath}")
+                conn.close()
+                self.update_status(f"Backup Manifest ({sel_dom}): {len(rows_cache)} matching file(s).")
+            except Exception as e:
+                self.update_status(f"Backup Manifest error (encrypted backups require decryption first): {e}")
+
+        def extract_selected():
+            import shutil
+            sel = blst.curselection()
+            if not sel:
+                self.update_status("Select one or more backup files to extract.")
+                return
+            out_d = filedialog.askdirectory(title="Select Destination Folder for Extracted Backup Files")
+            if not out_d:
+                return
+            ok_c = 0
+            for idx_s in sel:
+                fid, _, rpath = rows_cache[idx_s]
+                src = os.path.join(target_b, fid[:2], fid)
+                if os.path.exists(src):
+                    shutil.copy2(src, os.path.join(out_d, os.path.basename(rpath)))
+                    ok_c += 1
+            self.update_status(f"Extracted {ok_c}/{len(sel)} file(s) from backup to {os.path.basename(out_d)}")
+
+        q_ent.bind("<Return>", query_manifest)
+        dom_cb.bind("<<ComboboxSelected>>", query_manifest)
+        ttk.Button(top_b, text="Search", width=7, command=query_manifest).pack(side="left", padx=2)
+        ttk.Button(top_b, text="All Files", width=8, command=lambda: (q_var.set(""), dom_var.set("All Domains"), query_manifest())).pack(side="left", padx=2)
+        ttk.Button(top_b, text="Extract", width=8, command=extract_selected).pack(side="left", padx=2)
+        load_domains()
+        query_manifest()
+
+
+    def _attach_mb_tooltips(self, win, bars):
+        tips = {
+            "List": "Refresh and list the contents of the current iPhone directory.",
+            "Open": "Open the last previewed file using your Linux system viewer (xdg-open).",
+            "Download": "Download all selected files or folders from the iPhone (supports Shift/Ctrl multi-select).",
+            "Upload": "Upload one or more files from your PC into the current iPhone folder (afc push).",
+            "Delete": "Permanently delete selected files or folders from the iPhone (afc rm).",
+            "/": "Jump to the root directory (/) of the current Scope.",
+            "/DCIM": "Jump to /DCIM camera roll folders (100APPLE, etc.) containing photos and videos.",
+            "/Downloads": "Jump to /var/mobile/Media/Downloads (iTunes/media downloads).",
+            "/Books": "Jump to /Books (Apple Books synced PDFs and EPUBs).",
+            "/Photos": "Jump to /Photos synced photo albums.",
+            "/Documents": "Jump to /Documents inside a selected app bundle ID Scope.",
+            "Files App": "Switch Scope to Apple Files app (com.apple.DocumentsApp).",
+            "Media Root": "Switch Scope back to standard iOS Media storage (/var/mobile/Media).",
+            "Backup PDFs": "Open a local iPhone backup (Manifest.db) to browse domains and extract Safari/Files PDFs.",
+            "Find All": "Recursively search all folders in the current Scope by filename, wildcard (*.pdf), or file type.",
+            "All Apps": "Recursively search across every installed user app's HouseArrest sandbox at once.",
+            "Gallery": "Open a 4-column visual photo thumbnail contact sheet of images in the current view.",
+        }
+        for bar in bars:
+            for child in bar.winfo_children():
+                label_txt = ""
+                try:
+                    label_txt = str(child.cget("text"))
+                except Exception:
+                    pass
+                tip_msg = tips.get(label_txt)
+                if not tip_msg and isinstance(child, ttk.Combobox):
+                    w_val = str(child.cget("width"))
+                    if w_val == "26":
+                        tip_msg = "Select Media (/var/mobile/Media) or an installed app bundle ID container."
+                    elif w_val == "11":
+                        tip_msg = "Filter search results by file category (Images, Videos, Audio, Documents, Databases, Archives)."
+                    elif w_val == "13":
+                        tip_msg = "Sort directory items by Folders First, Name A-Z, Name Z-A, or File Type."
+                elif not tip_msg and isinstance(child, ttk.Entry):
+                    tip_msg = "Enter a path or search query/wildcard (e.g., *.heic, *.mov, *.pdf) and press Enter."
+                if tip_msg:
+                    def _bind_tip(w=child, msg=tip_msg):
+                        def _hide(e=None):
+                            tw = getattr(win, "_active_tip", None)
+                            if tw and tw.winfo_exists():
+                                tw.destroy()
+                            win._active_tip = None
+                            win._active_tip_owner = None
+                        def _enter(e):
+                            _hide()
+                            for rw in self.root.winfo_children():
+                                if isinstance(rw, tk.Toplevel) and rw is not win and rw.wm_overrideredirect():
+                                    try:
+                                        rw.destroy()
+                                    except Exception:
+                                        pass
+                            tw = tk.Toplevel(win)
+                            tw.wm_overrideredirect(True)
+                            try:
+                                tw.wm_attributes("-topmost", True)
+                            except Exception:
+                                pass
+                            tw.wm_geometry(f"+{e.x_root + 14}+{e.y_root + 18}")
+                            lbl = tk.Label(tw, text=ios_ui.translate_tooltip(msg, getattr(self, "ui_lang", "en")), bg="#1e293b", fg="#f8fafc", relief="solid", borderwidth=1, padx=8, pady=4, font=("DejaVu Sans", 9))
+                            lbl.pack()
+                            lbl.bind("<Enter>", _hide)
+                            tw.lift()
+                            win._active_tip = tw
+                            win._active_tip_owner = w
+                            win.after(4000, _hide)
+                        w.unbind("<Enter>")
+                        w.unbind("<Leave>")
+                        w.unbind("<ButtonPress>")
+                        w.bind("<Enter>", _enter, add="+")
+                        w.bind("<Leave>", _hide, add="+")
+                        w.bind("<ButtonPress>", _hide, add="+")
+                    _bind_tip()
+        def _check_tip_bounds(e):
+            owner = getattr(win, "_active_tip_owner", None)
+            tw = getattr(win, "_active_tip", None)
+            if owner and tw and tw.winfo_exists():
+                try:
+                    wx, wy = owner.winfo_rootx(), owner.winfo_rooty()
+                    ww, wh = owner.winfo_width(), owner.winfo_height()
+                    if not (wx <= e.x_root <= wx + ww and wy <= e.y_root <= wy + wh):
+                        tw.destroy()
+                        win._active_tip = None
+                        win._active_tip_owner = None
+                except Exception:
+                    pass
+        win.bind("<Motion>", _check_tip_bounds, add="+")
+        win.bind("<FocusOut>", lambda e: getattr(win, "_active_tip", None) and win._active_tip.winfo_exists() and win._active_tip.destroy(), add="+")
+
     def media_browser_dialog(self):
         win = tk.Toplevel(self.root)
         win.title("iOS Universal Media & File Browser (AFC)")
@@ -406,97 +591,7 @@ class MediaBrowserMixin:
             threading.Thread(target=worker, daemon=True).start()
 
         def open_backup_extractor():
-            bdir = filedialog.askdirectory(title="Select Local iPhone Backup Folder (containing Manifest.db)")
-            if not bdir:
-                return
-            sub_dirs = [os.path.join(bdir, d) for d in os.listdir(bdir) if os.path.exists(os.path.join(bdir, d, "Manifest.db"))]
-            target_b = sub_dirs[0] if sub_dirs else bdir
-            manifest_fp = os.path.join(target_b, "Manifest.db")
-            if not os.path.exists(manifest_fp):
-                self.update_status("No Manifest.db found in selected backup folder.")
-                return
-            bwin = tk.Toplevel(win)
-            bwin.title("iOS Backup Domain & All-Files Explorer (Manifest.db)")
-            bwin.geometry("840x480")
-            q_var = tk.StringVar(value="")
-            dom_var = tk.StringVar(value="All Domains")
-            top_b = ttk.Frame(bwin)
-            top_b.pack(fill="x", padx=10, pady=(10, 4))
-            ttk.Label(top_b, text="Domain:").pack(side="left", padx=(0, 4))
-            dom_cb = ttk.Combobox(top_b, textvariable=dom_var, width=28, state="readonly", values=["All Domains"])
-            dom_cb.pack(side="left", padx=(0, 6))
-            ttk.Label(top_b, text="Filter:").pack(side="left", padx=(0, 4))
-            q_ent = ttk.Entry(top_b, textvariable=q_var)
-            q_ent.pack(side="left", fill="x", expand=True, padx=4)
-
-            mid_b = ttk.Frame(bwin)
-            mid_b.pack(fill="both", expand=True, padx=10, pady=4)
-            ysb_b = ttk.Scrollbar(mid_b, orient="vertical")
-            blst = tk.Listbox(mid_b, selectmode="extended", font=("DejaVu Sans Mono", 9), bg="#141414", fg="#f5f5f5", yscrollcommand=ysb_b.set)
-            ysb_b.config(command=blst.yview)
-            ysb_b.pack(side="right", fill="y")
-            blst.pack(side="left", fill="both", expand=True)
-            rows_cache = []
-
-            def load_domains():
-                import sqlite3
-                try:
-                    conn = sqlite3.connect(manifest_fp)
-                    doms = sorted([r[0] for r in conn.execute("SELECT DISTINCT domain FROM Files WHERE flags=1 AND domain IS NOT NULL").fetchall() if r[0]])
-                    conn.close()
-                    dom_cb["values"] = ["All Domains"] + doms
-                except Exception:
-                    pass
-
-            def query_manifest(evt=None):
-                import sqlite3
-                flt = q_var.get().strip().lower()
-                sel_dom = dom_var.get()
-                rows_cache.clear()
-                blst.delete(0, "end")
-                try:
-                    conn = sqlite3.connect(manifest_fp)
-                    if sel_dom and sel_dom != "All Domains":
-                        cur_m = conn.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags=1 AND domain=?", (sel_dom,))
-                    else:
-                        cur_m = conn.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags=1")
-                    for fid, dom, rpath in cur_m.fetchall():
-                        if not rpath:
-                            continue
-                        if flt and flt not in rpath.lower() and flt not in (dom or "").lower():
-                            continue
-                        rows_cache.append((fid, dom or "", rpath))
-                        blst.insert("end", f"[{dom}]  {rpath}")
-                    conn.close()
-                    self.update_status(f"Backup Manifest ({sel_dom}): {len(rows_cache)} matching file(s).")
-                except Exception as e:
-                    self.update_status(f"Backup Manifest error (encrypted backups require decryption first): {e}")
-
-            def extract_selected():
-                import shutil
-                sel = blst.curselection()
-                if not sel:
-                    self.update_status("Select one or more backup files to extract.")
-                    return
-                out_d = filedialog.askdirectory(title="Select Destination Folder for Extracted Backup Files")
-                if not out_d:
-                    return
-                ok_c = 0
-                for idx_s in sel:
-                    fid, _, rpath = rows_cache[idx_s]
-                    src = os.path.join(target_b, fid[:2], fid)
-                    if os.path.exists(src):
-                        shutil.copy2(src, os.path.join(out_d, os.path.basename(rpath)))
-                        ok_c += 1
-                self.update_status(f"Extracted {ok_c}/{len(sel)} file(s) from backup to {os.path.basename(out_d)}")
-
-            q_ent.bind("<Return>", query_manifest)
-            dom_cb.bind("<<ComboboxSelected>>", query_manifest)
-            ttk.Button(top_b, text="Search", width=7, command=query_manifest).pack(side="left", padx=2)
-            ttk.Button(top_b, text="All Files", width=8, command=lambda: (q_var.set(""), dom_var.set("All Domains"), query_manifest())).pack(side="left", padx=2)
-            ttk.Button(top_b, text="Extract", width=8, command=extract_selected).pack(side="left", padx=2)
-            load_domains()
-            query_manifest()
+            self._open_backup_manifest_explorer(win)
 
         def open_gallery_view():
             img_items = [
@@ -1023,97 +1118,7 @@ class MediaBrowserMixin:
         ttk.Button(top, text="Download", width=8, command=pull_selected).pack(side="left", padx=2)
         ttk.Button(top, text="Upload", width=7, command=upload_files).pack(side="left", padx=2)
         ttk.Button(top, text="Delete", width=7, command=delete_selected).pack(side="left", padx=2)
-        def _attach_mb_tips():
-            tips = {
-                "List": "Refresh and list the contents of the current iPhone directory.",
-                "Open": "Open the last previewed file using your Linux system viewer (xdg-open).",
-                "Download": "Download all selected files or folders from the iPhone (supports Shift/Ctrl multi-select).",
-                "Upload": "Upload one or more files from your PC into the current iPhone folder (afc push).",
-                "Delete": "Permanently delete selected files or folders from the iPhone (afc rm).",
-                "/": "Jump to the root directory (/) of the current Scope.",
-                "/DCIM": "Jump to /DCIM camera roll folders (100APPLE, etc.) containing photos and videos.",
-                "/Downloads": "Jump to /var/mobile/Media/Downloads (iTunes/media downloads).",
-                "/Books": "Jump to /Books (Apple Books synced PDFs and EPUBs).",
-                "/Photos": "Jump to /Photos synced photo albums.",
-                "/Documents": "Jump to /Documents inside a selected app bundle ID Scope.",
-                "Files App": "Switch Scope to Apple Files app (com.apple.DocumentsApp).",
-                "Media Root": "Switch Scope back to standard iOS Media storage (/var/mobile/Media).",
-                "Backup PDFs": "Open a local iPhone backup (Manifest.db) to browse domains and extract Safari/Files PDFs.",
-                "Find All": "Recursively search all folders in the current Scope by filename, wildcard (*.pdf), or file type.",
-                "All Apps": "Recursively search across every installed user app's HouseArrest sandbox at once.",
-                "Gallery": "Open a 4-column visual photo thumbnail contact sheet of images in the current view.",
-            }
-            for bar in (top, qbar, sbar):
-                for child in bar.winfo_children():
-                    label_txt = ""
-                    try:
-                        label_txt = str(child.cget("text"))
-                    except Exception:
-                        pass
-                    tip_msg = tips.get(label_txt)
-                    if not tip_msg and isinstance(child, ttk.Combobox):
-                        w_val = str(child.cget("width"))
-                        if w_val == "26":
-                            tip_msg = "Select Media (/var/mobile/Media) or an installed app bundle ID container."
-                        elif w_val == "11":
-                            tip_msg = "Filter search results by file category (Images, Videos, Audio, Documents, Databases, Archives)."
-                        elif w_val == "13":
-                            tip_msg = "Sort directory items by Folders First, Name A-Z, Name Z-A, or File Type."
-                    elif not tip_msg and isinstance(child, ttk.Entry):
-                        tip_msg = "Enter a path or search query/wildcard (e.g., *.heic, *.mov, *.pdf) and press Enter."
-                    if tip_msg:
-                        def _bind_tip(w=child, msg=tip_msg):
-                            def _hide(e=None):
-                                tw = getattr(win, "_active_tip", None)
-                                if tw and tw.winfo_exists():
-                                    tw.destroy()
-                                win._active_tip = None
-                                win._active_tip_owner = None
-                            def _enter(e):
-                                _hide()
-                                for rw in self.root.winfo_children():
-                                    if isinstance(rw, tk.Toplevel) and rw is not win and rw.wm_overrideredirect():
-                                        try:
-                                            rw.destroy()
-                                        except Exception:
-                                            pass
-                                tw = tk.Toplevel(win)
-                                tw.wm_overrideredirect(True)
-                                try:
-                                    tw.wm_attributes("-topmost", True)
-                                except Exception:
-                                    pass
-                                tw.wm_geometry(f"+{e.x_root + 14}+{e.y_root + 18}")
-                                lbl = tk.Label(tw, text=ios_ui.translate_tooltip(msg, getattr(self, "ui_lang", "en")), bg="#1e293b", fg="#f8fafc", relief="solid", borderwidth=1, padx=8, pady=4, font=("DejaVu Sans", 9))
-                                lbl.pack()
-                                lbl.bind("<Enter>", _hide)
-                                tw.lift()
-                                win._active_tip = tw
-                                win._active_tip_owner = w
-                                win.after(4000, _hide)
-                            w.unbind("<Enter>")
-                            w.unbind("<Leave>")
-                            w.unbind("<ButtonPress>")
-                            w.bind("<Enter>", _enter, add="+")
-                            w.bind("<Leave>", _hide, add="+")
-                            w.bind("<ButtonPress>", _hide, add="+")
-                        _bind_tip()
-            def _check_tip_bounds(e):
-                owner = getattr(win, "_active_tip_owner", None)
-                tw = getattr(win, "_active_tip", None)
-                if owner and tw and tw.winfo_exists():
-                    try:
-                        wx, wy = owner.winfo_rootx(), owner.winfo_rooty()
-                        ww, wh = owner.winfo_width(), owner.winfo_height()
-                        if not (wx <= e.x_root <= wx + ww and wy <= e.y_root <= wy + wh):
-                            tw.destroy()
-                            win._active_tip = None
-                            win._active_tip_owner = None
-                    except Exception:
-                        pass
-            win.bind("<Motion>", _check_tip_bounds, add="+")
-            win.bind("<FocusOut>", lambda e: getattr(win, "_active_tip", None) and win._active_tip.winfo_exists() and win._active_tip.destroy(), add="+")
-        _attach_mb_tips()
+        self._attach_mb_tooltips(win, (top, qbar, sbar))
         threading.Thread(target=_populate_scope_apps, daemon=True).start()
         list_dir("/")
 
