@@ -99,6 +99,62 @@ class IOSCore:
         return seen
 
     @staticmethod
+    def decode_aae_preview(aae_path):
+        import base64, plistlib, zlib
+        with open(aae_path, "rb") as pf:
+            pdata = plistlib.load(pf)
+        if not isinstance(pdata, dict):
+            return json.dumps(pdata, indent=2, default=str)[:1400]
+        lines = ["Apple Photos Non-Destructive Edit Sidecar (.AAE):"]
+        for k, label in (
+            ("adjustmentFormatIdentifier", "Format ID"),
+            ("adjustmentFormatVersion", "Format Version"),
+            ("adjustmentBaseVersion", "Base Version"),
+            ("adjustmentTimestamp", "Edit Timestamp"),
+            ("adjustmentEditorBundleID", "Editor App"),
+            ("adjustmentRenderTypes", "Render Types"),
+        ):
+            if k in pdata and pdata[k] is not None:
+                lines.append(f"• {label}: {pdata[k]}")
+        adj_raw = pdata.get("adjustmentData")
+        if isinstance(adj_raw, (bytes, bytearray)) and adj_raw:
+            decoded_payload = None
+            for wbits in (-15, 15, 31):
+                try:
+                    decoded_payload = zlib.decompress(adj_raw, wbits).decode("utf-8", errors="replace")
+                    break
+                except Exception:
+                    pass
+            if decoded_payload is None:
+                try:
+                    b64 = base64.b64decode(adj_raw)
+                    for wbits in (-15, 15, 31):
+                        try:
+                            decoded_payload = zlib.decompress(b64, wbits).decode("utf-8", errors="replace")
+                            break
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+            if decoded_payload:
+                try:
+                    jobj = json.loads(decoded_payload)
+                    lines.append("\nDecoded Edit Stack:")
+                    lines.append(json.dumps(jobj, indent=2, default=str)[:900])
+                except Exception:
+                    lines.append("\nDecoded Edit Payload:\n" + decoded_payload[:900])
+            else:
+                lines.append(f"• Adjustment Data: {len(adj_raw):,} bytes (binary/compressed)")
+        extra = {k: v for k, v in pdata.items() if k not in (
+            "adjustmentFormatIdentifier", "adjustmentFormatVersion", "adjustmentBaseVersion",
+            "adjustmentTimestamp", "adjustmentEditorBundleID", "adjustmentRenderTypes", "adjustmentData"
+        )}
+        if extra:
+            lines.append("\nAdditional Plist Keys:")
+            lines.append(json.dumps(extra, indent=2, default=str)[:500])
+        return "\n".join(lines)[:1600]
+
+    @staticmethod
     def parse_device_info(raw_text):
         txt = (raw_text or "").strip()
         if txt.startswith("{"):

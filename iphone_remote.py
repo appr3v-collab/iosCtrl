@@ -2279,6 +2279,37 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
             return "\n".join(lines)
 
         def _query_afc_stat(remote_fp):
+            if getattr(sys, "frozen", False):
+                try:
+                    import asyncio, inspect
+                    from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp
+                    from pymobiledevice3.services.afc import AfcService
+                    udid = self.selected_udid.get()
+                    is_wifi = IOSCore.is_wifi_ip_target(udid)
+                    target = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
+                    async def _st_inproc():
+                        if is_wifi:
+                            ld0 = await create_using_tcp(target, autopair=False)
+                            uid = getattr(ld0, "udid", None) or getattr(ld0, "identifier", None)
+                            ld = await create_using_tcp(target, identifier=uid, autopair=False) if uid else ld0
+                        else:
+                            ld = create_using_usbmux(serial=target or None)
+                        if inspect.isawaitable(ld):
+                            ld = await ld
+                        afc = AfcService(ld)
+                        if hasattr(afc, "__aenter__"):
+                            async with afc as s:
+                                st = s.stat(remote_fp)
+                                if inspect.isawaitable(st):
+                                    st = await st
+                                return {k: str(v) for k, v in st.items()}
+                        st = afc.stat(remote_fp)
+                        if inspect.isawaitable(st):
+                            st = await st
+                        return {k: str(v) for k, v in st.items()}
+                    return asyncio.run(_st_inproc())
+                except Exception:
+                    return {}
             pym, _ = _afc_base()
             py_exe = os.path.join(os.path.dirname(pym[0]), "python")
             if not os.path.exists(py_exe):
@@ -2472,7 +2503,9 @@ class IOSPhoneController(UserManualMixin, ManualViewerSearchMixin, DeviceToolsMi
 
                     win._thumb_img = None
                     try:
-                        if low.endswith(".plist"):
+                        if low.endswith(".aae"):
+                            preview_txt = IOSCore.decode_aae_preview(local_fp)
+                        elif low.endswith(".plist"):
                             import plistlib
                             with open(local_fp, "rb") as pf:
                                 pdata = plistlib.load(pf)

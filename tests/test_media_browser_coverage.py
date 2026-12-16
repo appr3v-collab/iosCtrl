@@ -140,5 +140,25 @@ class TestMediaBrowserAndCoverage(unittest.TestCase):
                 win.destroy()
 
 
+
+    def test_decode_aae_edit_sidecar_preview(self):
+        import os, plistlib, tempfile, zlib
+        from ios_core import IOSCore
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "IMG_E0001.AAE")
+            payload = zlib.compress(b'{"adjustments":[{"identifier":"CIPhotoEffectNoir","enabled":true}]}', level=6)[2:-4]
+            with open(fp, "wb") as f:
+                plistlib.dump({
+                    "adjustmentFormatIdentifier": "com.apple.photo",
+                    "adjustmentFormatVersion": "1.4",
+                    "adjustmentBaseVersion": 0,
+                    "adjustmentEditorBundleID": "com.apple.mobileslideshow",
+                    "adjustmentData": payload,
+                }, f)
+            out = IOSCore.decode_aae_preview(fp)
+            self.assertIn("Apple Photos Non-Destructive Edit Sidecar (.AAE):", out)
+            self.assertIn("com.apple.photo", out)
+            self.assertIn("CIPhotoEffectNoir", out)
+
 if __name__ == "__main__":
     unittest.main()
