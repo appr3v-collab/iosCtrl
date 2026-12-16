@@ -122,3 +122,7 @@ Before starting manual verification on your Kali Linux workstation:
 - **TC-64 (`Find Here` Scoped Search + `Stop`):** Verifies search is scoped to the active directory and subfolders and cancels cleanly via `Stop` (`win._cancel_search_ev`).
 - **TC-65 (`MediaBrowserMixin` Extraction in `ios_media.py`):** Verifies `IOSPhoneController` inherits `MediaBrowserMixin` and passes all 102 unit tests with coverage across `ios_media.py`.
 - **TC-66 (Windows & Linux CI Builds):** `.github/workflows/windows-build.yml` runs all 102 unit tests on `windows-latest`, builds `dist/ios-remote.exe` with Publisher metadata, and verifies frozen CLI/DLL imports.
+
+## Automated vs. Hardware-Dependent Verification
+- **Automated (`make coverage`):** Validates core parsers, USB/Wi-Fi routing, thread-safe UI queuing, `.AAE`/media previewers, and RTL Arabic shaping across all 7 Python modules.
+- **Hardware-Dependent Manual Checks:** Live USB/Wi-Fi pairing, RemoteXPC tunnel elevation, live screen capture, and physical AFC transfers require an attached iOS device.

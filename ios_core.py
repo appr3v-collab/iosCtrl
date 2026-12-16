@@ -39,10 +39,137 @@ class IOSCore:
             pass
 
     @staticmethod
-    def is_wifi_ip_target(target):
-        t = (target or "").strip().split()[0]
-        parts = t.split(".")
-        return len(parts) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in parts)
+    async def _open_lockdown(is_wifi: bool, target: str):
+        import inspect
+        from pymobiledevice3.lockdown import create_using_usbmux, create_using_mobdev2
+        ld = create_using_mobdev2(target) if is_wifi else create_using_usbmux(serial=target or None)
+        return await ld if inspect.isawaitable(ld) else ld
+
+    @classmethod
+    def fetch_user_bundle_ids(cls, is_wifi: bool, target: str) -> list[str]:
+        import asyncio
+        from pymobiledevice3.services.installation_proxy import InstallationProxyService
+        async def _run():
+            ld = await cls._open_lockdown(is_wifi, target)
+            apps = await InstallationProxyService(ld).get_apps(application_type="User")
+            sharing = [b for b, info in apps.items() if isinstance(info, dict) and info.get("UIFileSharingEnabled")]
+            others = [b for b in apps.keys() if b not in sharing]
+            return sorted(sharing) + sorted(others)
+        return asyncio.run(_run())
+
+    @classmethod
+    def fetch_afc_stat(cls, is_wifi: bool, target: str, remote_fp: str) -> dict:
+        import asyncio
+        from pymobiledevice3.services.afc import AfcService
+        async def _run():
+            ld = await cls._open_lockdown(is_wifi, target)
+            afc = await AfcService.create(lockdown=ld) if callable(getattr(AfcService, "create", None)) else AfcService(ld)
+            try:
+                return await afc.stat(remote_fp)
+            finally:
+                if hasattr(afc, "close"):
+                    await afc.close()
+        return asyncio.run(_run())
+
+    @classmethod
+    def run_dvt_app_action(cls, is_wifi: bool, target: str, action: str, bundle_id: str) -> str:
+        import asyncio
+        from pymobiledevice3.services.dvt.dvt_secure_socket_proxy import DvtSecureSocketProxyService
+        from pymobiledevice3.services.dvt.instruments.process_control import ProcessControl
+        async def _run():
+            ld = await cls._open_lockdown(is_wifi, target)
+            async with DvtSecureSocketProxyService(lockdown=ld) as dvt:
+                pc = ProcessControl(dvt)
+                if action == "kill":
+                    await pc.kill(bundle_id)
+                    return f"Killed {bundle_id}"
+                pid = await pc.launch(bundle_id=bundle_id, kill_existing=True)
+                return f"Launched {bundle_id} (PID {pid})"
+        return asyncio.run(_run())
+
+    @classmethod
+    def run_dvt_simulate_location(cls, is_wifi: bool, target: str, lat: float, lon: float) -> str:
+        import asyncio
+        from pymobiledevice3.services.dvt.dvt_secure_socket_proxy import DvtSecureSocketProxyService
+        from pymobiledevice3.services.dvt.instruments.location_simulation import LocationSimulation
+        async def _run():
+            ld = await cls._open_lockdown(is_wifi, target)
+            async with DvtSecureSocketProxyService(lockdown=ld) as dvt:
+                await LocationSimulation(dvt).set(lat, lon)
+                return f"Simulated GPS ({lat}, {lon})"
+        return asyncio.run(_run())
+
+
+    @staticmethod
+    def is_wifi_ip_target(target) -> bool:
+        if not isinstance(target, str) or not target.strip():
+            return False
+        host = target.strip().split()[0]
+        if host.startswith("[") and host.endswith("]"):
+            host = host[1:-1]
+        import ipaddress
+        try:
+            ipaddress.ip_address(host)
+            return True
+        except ValueError:
+            return False
+
+    @staticmethod
+    def resolve_pymobiledevice3_cmd() -> list[str]:
+        import sys
+        if getattr(sys, "frozen", False):
+            return [sys.executable, "-m", "pymobiledevice3"]
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        if os.name == "nt":
+            win_pym = os.path.join(base_dir, ".venv", "Scripts", "pymobiledevice3.exe")
+            if os.path.exists(win_pym):
+                return [win_pym]
+            found = shutil.which("pymobiledevice3")
+            return [found] if found else [sys.executable, "-m", "pymobiledevice3"]
+        nix_pym = os.path.join(base_dir, ".venv", "bin", "pymobiledevice3")
+        if os.path.exists(nix_pym):
+            return [nix_pym]
+        found = shutil.which("pymobiledevice3")
+        return [found] if found else [sys.executable, "-m", "pymobiledevice3"]
+
+    @staticmethod
+    def build_push_payload_json(title: str, body: str, badge: int = 1) -> str:
+        return json.dumps({
+            "aps": {
+                "alert": {"title": str(title or ""), "body": str(body or "")},
+                "badge": int(badge),
+                "sound": "default",
+            }
+        })
+
+    @staticmethod
+    def validate_remote_afc_path(remote_path: str) -> str:
+        if not isinstance(remote_path, str) or not remote_path.strip() or "\x00" in remote_path:
+            raise ValueError("Invalid remote iOS path.")
+        cleaned = remote_path.strip()
+        if not cleaned.startswith("/"):
+            cleaned = "/" + cleaned
+        parts = [p for p in cleaned.split("/") if p]
+        if any(p == ".." for p in parts):
+            raise ValueError("Path traversal ('..') is not allowed in remote iOS paths.")
+        return "/" + "/".join(parts)
+
+    @staticmethod
+    def run_command(cmd: list[str], timeout: int = 12) -> tuple[int, str]:
+        if not cmd:
+            return 1, "Empty command."
+        kw = {"capture_output": True, "text": True, "timeout": timeout}
+        if os.name == "nt":
+            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        try:
+            res = subprocess.run(cmd, **kw)
+            return res.returncode, (res.stdout.strip() or res.stderr.strip())
+        except subprocess.TimeoutExpired:
+            return 124, f"Command timed out after {timeout}s."
+        except FileNotFoundError:
+            return 127, f"Executable not found: {cmd[0]}"
+        except Exception as exc:
+            return 1, str(exc)
 
     @staticmethod
     def parse_avahi_wifi_devices(avahi_out):
@@ -101,8 +228,11 @@ class IOSCore:
     @staticmethod
     def decode_aae_preview(aae_path):
         import base64, plistlib, zlib
-        with open(aae_path, "rb") as pf:
-            pdata = plistlib.load(pf)
+        try:
+            with open(aae_path, "rb") as pf:
+                pdata = plistlib.load(pf)
+        except Exception as exc:
+            return f"Invalid or unreadable .AAE sidecar ({exc})."
         if not isinstance(pdata, dict):
             return json.dumps(pdata, indent=2, default=str)[:1400]
         lines = ["Apple Photos Non-Destructive Edit Sidecar (.AAE):"]
@@ -521,6 +651,8 @@ class IOSCore:
     def run_sync(tool, args, udid=None, use_network=True, timeout=10):
         if shutil.which(tool) is None:
             pym_cmd = IOSCore.map_tool_to_pymobiledevice3(tool, args, udid=udid)
+            if pym_cmd and use_network and "--mobdev2-host" not in pym_cmd and "-n" not in pym_cmd:
+                pym_cmd = pym_cmd + ["--network"]
             if pym_cmd:
                 import sys
                 if getattr(sys, "frozen", False) and "-m" in pym_cmd and "pymobiledevice3" in pym_cmd:
@@ -862,3 +994,74 @@ class DeviceToolsHelper:
         cmd.append("restart")
         return cmd
 
+
+
+class DeviceTargetRouter:
+    """Authoritative device-selection and USB vs. Wi-Fi command router."""
+
+    USB_ONLY_TOOLS = frozenset({"idevicepair", "ifuse", "iproxy"})
+
+    @staticmethod
+    def parse_target(selected_udid: str, use_wifi: bool = False) -> tuple[str, str]:
+        raw = (selected_udid or "").strip()
+        if not raw or raw == "No iOS devices found":
+            return ("none", "")
+        if IOSCore.is_wifi_ip_target(raw):
+            return ("wifi_ip", raw.split()[0])
+        return ("wifi_usbmux" if use_wifi else "usb", raw)
+
+    @classmethod
+    def route_tool(cls, tool: str, args: list[str], selected_udid: str = "", use_wifi: bool = False) -> tuple[list[str] | None, str | None]:
+        mode, target = cls.parse_target(selected_udid, use_wifi=use_wifi)
+        if mode == "wifi_ip":
+            if tool in cls.USB_ONLY_TOOLS:
+                return None, f"{tool} requires a USB cable connection."
+            pym_cmd = IOSCore.map_tool_to_wifi_pymobiledevice3(IOSCore.resolve_pymobiledevice3_cmd(), tool, args, target)
+            if pym_cmd is None:
+                return None, f"{tool} is not supported over direct Wi-Fi IP ({target})."
+            return pym_cmd, None
+        u_flag = ["-u", target] if target else []
+        n_flag = ["-n"] if mode == "wifi_usbmux" else []
+        if tool == "pymobiledevice3":
+            pym = IOSCore.resolve_pymobiledevice3_cmd()
+            tail = (["--udid", target] if target else []) + (["--network"] if mode == "wifi_usbmux" else [])
+            return pym + list(args) + tail, None
+        if shutil.which(tool):
+            return [tool] + u_flag + n_flag + list(args), None
+        pym_fallback = IOSCore.map_tool_to_pymobiledevice3(tool, args, udid=target or None)
+        if pym_fallback:
+            if mode == "wifi_usbmux" and "--network" not in pym_fallback:
+                pym_fallback = pym_fallback + ["--network"]
+            return pym_fallback, None
+        return None, f"Tool '{tool}' not found and has no pymobiledevice3 mapping."
+
+
+class IOSCommandRunner:
+    """Centralized subprocess and in-process pymobiledevice3 execution service."""
+
+    def __init__(self, run_fn=None, popen_fn=None):
+        self._run_fn = run_fn or subprocess.run
+        self._popen_fn = popen_fn or subprocess.Popen
+
+    def run(self, cmd: list[str], timeout: int = 12) -> tuple[int, str]:
+        if not cmd:
+            return 1, "Empty command."
+        kw = {"capture_output": True, "text": True, "timeout": timeout}
+        if os.name == "nt":
+            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        try:
+            res = self._run_fn(cmd, **kw)
+            out = (getattr(res, "stdout", "") or "").strip()
+            err = (getattr(res, "stderr", "") or "").strip()
+            return getattr(res, "returncode", 1), (out or err)
+        except subprocess.TimeoutExpired:
+            return 124, f"Command timed out after {timeout}s."
+        except FileNotFoundError:
+            return 127, f"Executable not found: {cmd[0]}"
+        except Exception as exc:
+            return 1, str(exc)
+
+    def popen(self, cmd: list[str], **kwargs):
+        if os.name == "nt":
+            kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        return self._popen_fn(cmd, **kwargs)

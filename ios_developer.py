@@ -1,3 +1,4 @@
+import sys
 import os
 import shutil
 import tempfile
@@ -9,41 +10,40 @@ from ios_core import IOSCore
 
 
 def _ir():
-    import iphone_remote as _m
-    return _m
+    return sys.modules.get("iphone_remote")
 
 
 class _SubprocProxy:
     def __getattr__(self, name):
-        return getattr(_ir().subprocess, name)
+        m = _ir(); return getattr(m.subprocess if m else __import__('subprocess'), name)
 
 
 class _ThreadProxy:
     def __getattr__(self, name):
-        return getattr(_ir().threading, name)
+        m = _ir(); return getattr(m.threading if m else __import__('threading'), name)
 
 
 class _FiledialogProxy:
     def __getattr__(self, name):
-        return getattr(_ir().filedialog, name)
+        m = _ir(); return getattr(m.filedialog if m else __import__('tkinter.filedialog', fromlist=['filedialog']), name)
 
 
 class _MessageboxProxy:
     def __getattr__(self, name):
-        return getattr(_ir().messagebox, name)
+        m = _ir(); return getattr(m.messagebox if m else __import__('tkinter.messagebox', fromlist=['messagebox']), name)
 
 
 class _SimpledialogProxy:
     def __getattr__(self, name):
-        return getattr(_ir().simpledialog, name)
+        m = _ir(); return getattr(m.simpledialog if m else __import__('tkinter.simpledialog', fromlist=['simpledialog']), name)
 
 
 def _pym_base_cmd():
-    return _ir()._pym_base_cmd()
+    m = _ir(); return m._pym_base_cmd() if m else IOSCore.resolve_pymobiledevice3_cmd()
 
 
 def _run_cmd_portable(*args, **kwargs):
-    return _ir()._run_cmd_portable(*args, **kwargs)
+    m = _ir(); return m._run_cmd_portable(*args, **kwargs) if m else IOSCore.run_command(args[0], timeout=kwargs.get('timeout', 12))
 
 
 subprocess = _SubprocProxy()

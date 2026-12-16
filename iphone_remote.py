@@ -593,12 +593,17 @@ class IOSPhoneController(DeveloperToolsMixin, MediaBrowserMixin, UserManualMixin
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
     def save_config(self):
-        self.core.save_config({
-            "theme": self.theme_mode,
+        try:
+            self.core.save_config({
+                "theme": self.theme_mode,
                 "ui_lang": getattr(self, "ui_lang", "en"),
-            "sash_pos": self.sash_pos,
-            "macros": self.custom_macros,
-        })
+                "udid": self.selected_udid.get(),
+                "wifi": self.use_wifi.get(),
+                "sash": self.sash_pos,
+                "custom_macros": self.custom_macros,
+            })
+        except Exception as exc:
+            self.update_status(f"Config save error: {exc}")
 
     def apply_theme(self, mode):
         style = ttk.Style()
@@ -713,24 +718,52 @@ class IOSPhoneController(DeveloperToolsMixin, MediaBrowserMixin, UserManualMixin
                 self.update_status(f"Tunnel error: {e}")
         threading.Thread(target=worker, daemon=True).start()
 
+    def flush_ui_queue(self):
+        q = getattr(self, "_ui_queue", None)
+        if not q or getattr(self, "is_closing", False):
+            return
+        while q:
+            fn, a, kw = q.popleft()
+            try:
+                fn(*a, **kw)
+            except tk.TclError:
+                pass
+
+    def _ui_call(self, fn, *args, **kwargs):
+        if getattr(self, "is_closing", False):
+            return
+        if threading.current_thread() is threading.main_thread():
+            try:
+                fn(*args, **kwargs)
+            except tk.TclError:
+                pass
+            return
+        if not hasattr(self, "_ui_queue"):
+            from collections import deque
+            self._ui_queue = deque()
+        self._ui_queue.append((fn, args, kwargs))
+        try:
+            self.root.after(0, self.flush_ui_queue)
+        except Exception:
+            pass
+
+    def _cleanup_temp_dirs(self):
+        for d in list(getattr(self, "_temp_preview_dirs", [])):
+            try:
+                shutil.rmtree(d, ignore_errors=True)
+            except Exception:
+                pass
+        self._temp_preview_dirs = []
+
     def update_status(self, message):
-        full_msg = str(message or "").strip()
-        if full_msg and not full_msg.startswith("{") and "BatteryCurrentCapacity:" not in full_msg:
-            if not hasattr(self, "status_history"):
-                self.status_history = []
+        def _apply():
+            if hasattr(self, "status_label") and self.status_label.winfo_exists():
+                self.status_label.configure(text=message)
             ts = time.strftime("%H:%M:%S")
-            self.status_history.append(f"[{ts}] {full_msg}")
+            self.status_history.append(f"[{ts}] {message}")
             if len(self.status_history) > 500:
                 self.status_history = self.status_history[-500:]
-        msg = full_msg[:95]
-        low = full_msg.lower()
-        if any(k in low for k in ("error", "failed", "not found", "invalid", "locked", "denied")):
-            fg = "#ff6b6b"
-        elif any(k in low for k in ("capturing", "installing", "pulling", "scanning", "forwarding", "restarting")):
-            fg = "#ffd166"
-        else:
-            fg = "#51cf66"
-        self.root.after(0, lambda: self.status_label.config(text=msg, foreground=fg))
+        self._ui_call(_apply)
 
     def status_history_dialog(self):
         win = tk.Toplevel(self.root)
@@ -826,8 +859,11 @@ class IOSPhoneController(DeveloperToolsMixin, MediaBrowserMixin, UserManualMixin
 
     def on_close(self):
         self.is_closing = True
-        self.auto_refresh.set(False)
-        for aid in self.after_ids:
+        try:
+            self.auto_refresh.set(False)
+        except Exception:
+            pass
+        for aid in list(getattr(self, "after_ids", [])):
             try:
                 self.root.after_cancel(aid)
             except Exception:
@@ -841,11 +877,18 @@ class IOSPhoneController(DeveloperToolsMixin, MediaBrowserMixin, UserManualMixin
             if pr:
                 try:
                     pr.terminate()
+                    pr.wait(timeout=1)
                 except Exception:
-                    pass
-        if os.name != "nt" and shutil.which("fusermount"): subprocess.run(["fusermount", "-u", os.path.expanduser("~/ios_mount")], capture_output=True, timeout=1)
-        if "unittest" not in sys.modules:
-            os._exit(0)
+                    try:
+                        pr.kill()
+                    except Exception:
+                        pass
+        self._cleanup_temp_dirs()
+        if os.name != "nt" and shutil.which("fusermount"):
+            try:
+                subprocess.run(["fusermount", "-u", os.path.expanduser("~/ios_mount")], capture_output=True, timeout=1)
+            except Exception:
+                pass
         try:
             self.root.quit()
             self.root.destroy()
@@ -1392,17 +1435,7 @@ def _run_cmd_portable(cmd, timeout=12):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 def _pym_base_cmd():
-    if getattr(sys, "frozen", False):
-        return [sys.executable, "-m", "pymobiledevice3"]
-    if os.name == "nt":
-        win_pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "Scripts", "pymobiledevice3.exe")
-        if os.path.exists(win_pym):
-            return [win_pym]
-        return [sys.executable, "-m", "pymobiledevice3"]
-    pym = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "bin", "pymobiledevice3")
-    if os.path.exists(pym):
-        return [pym]
-    return [os.path.expanduser("~/pyProjects/iosCtrl/.venv/bin/pymobiledevice3")]
+    return IOSCore.resolve_pymobiledevice3_cmd()
 
 if __name__ == "__main__":
     import multiprocessing
@@ -1466,40 +1499,6 @@ if __name__ == "__main__":
         ctrl.start(udid=udid)
         win.after(250, _refresh_view)
 
-    def start_tunneld(self):
-        if IOSCore.is_tunneld_running():
-            self.refresh_tunnel_badge()
-            self.update_status("RemoteXPC tunneld is already running (127.0.0.1:49151).")
-            return
-        _pbase = _pym_base_cmd()
-        pym = _pbase[0]
-        self.update_status("Starting RemoteXPC tunneld (enter password if prompted)...")
-        def worker():
-            try:
-                proc = subprocess.Popen(["pkexec", pym, "remote", "tunneld"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                time.sleep(1.8)
-                if proc.poll() is not None and not IOSCore.is_tunneld_running():
-                    err = (proc.stderr.read() if proc.stderr else "").strip()
-                    for term in ("x-terminal-emulator", "xfce4-terminal", "gnome-terminal", "xterm"):
-                        if shutil.which(term):
-                            subprocess.Popen([term, "-e", f"sudo {pym} remote tunneld"])
-                            time.sleep(2.5)
-                            break
-                    else:
-                        self.update_status(f"Tunnel error: {err or 'Polkit agent unavailable'}")
-                        return
-                for _ in range(6):
-                    if IOSCore.is_tunneld_running():
-                        self.root.after(0, self.refresh_tunnel_badge)
-                        self.update_status("RemoteXPC tunneld active on 127.0.0.1:49151.")
-                        return
-                    time.sleep(0.5)
-                self.update_status("Tunneld launched — complete password prompt to activate.")
-            except FileNotFoundError:
-                self.update_status("Error: pkexec not found in PATH.")
-            except Exception as e:
-                self.update_status(f"Tunnel error: {e}")
-        threading.Thread(target=worker, daemon=True).start()
 
     def export_device_spec(self, report, fmt="json"):
         if report is None:

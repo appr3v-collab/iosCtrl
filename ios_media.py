@@ -12,32 +12,31 @@ import ios_ui
 
 
 def _ir():
-    import iphone_remote as _m
-    return _m
+    return sys.modules.get("iphone_remote")
 
 
 class _SubprocProxy:
     def __getattr__(self, name):
-        return getattr(_ir().subprocess, name)
+        m = _ir(); return getattr(m.subprocess if m else __import__('subprocess'), name)
 
 
 class _ThreadProxy:
     def __getattr__(self, name):
-        return getattr(_ir().threading, name)
+        m = _ir(); return getattr(m.threading if m else __import__('threading'), name)
 
 
 class _FiledialogProxy:
     def __getattr__(self, name):
-        return getattr(_ir().filedialog, name)
+        m = _ir(); return getattr(m.filedialog if m else __import__('tkinter.filedialog', fromlist=['filedialog']), name)
 
 
 class _MessageboxProxy:
     def __getattr__(self, name):
-        return getattr(_ir().messagebox, name)
+        m = _ir(); return getattr(m.messagebox if m else __import__('tkinter.messagebox', fromlist=['messagebox']), name)
 
 
 def _pym_base_cmd():
-    return _ir()._pym_base_cmd()
+    m = _ir(); return m._pym_base_cmd() if m else IOSCore.resolve_pymobiledevice3_cmd()
 
 
 subprocess = _SubprocProxy()
@@ -256,36 +255,17 @@ class MediaBrowserMixin:
         loaded_bids = [bid for bid in (_extract_bid(x) for x in getattr(self, "all_apps", [])) if bid and not bid.startswith("com.apple.")]
         scope_cb = ttk.Combobox(top, textvariable=container_var, width=26, values=["Media (/var/mobile/Media)"] + sorted(loaded_bids))
         def _populate_scope_apps():
-            pym_base, _ = _afc_base()
-            py_exe = os.path.join(os.path.dirname(pym_base[0]), "python")
-            if not os.path.exists(py_exe):
-                py_exe = sys.executable
             udid = self.selected_udid.get()
             is_wifi = IOSCore.is_wifi_ip_target(udid)
             tgt = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
-            code = "\n".join([
-                "import asyncio, json, sys",
-                "from pymobiledevice3.lockdown import create_using_usbmux, create_using_mobdev2",
-                "from pymobiledevice3.services.installation_proxy import InstallationProxyService",
-                "async def main():",
-                "    ld = await create_using_mobdev2(sys.argv[2]) if sys.argv[1] == 'wifi' else await create_using_usbmux(serial=sys.argv[2] or None)",
-                "    apps = await InstallationProxyService(ld).get_apps(application_type='User')",
-                "    sharing = [b for b, info in apps.items() if info.get('UIFileSharingEnabled')]",
-                "    others = [b for b in apps.keys() if b not in sharing]",
-                "    print(json.dumps(sorted(sharing) + sorted(others)))",
-                "asyncio.run(main())",
-            ])
-            res = subprocess.run([py_exe, "-c", code, "wifi" if is_wifi else "usb", tgt], capture_output=True, text=True, timeout=15)
-            for ln in reversed((res.stdout or "").splitlines()):
-                if ln.strip().startswith("["):
-                    try:
-                        bids = json.loads(ln.strip())
-                        if bids and win.winfo_exists():
-                            self.all_apps = bids
-                            self.root.after(0, lambda b=bids: scope_cb.configure(values=["Media (/var/mobile/Media)"] + b))
-                        break
-                    except Exception:
-                        pass
+            try:
+                bids = IOSCore.fetch_user_bundle_ids(is_wifi, tgt)
+                if bids and win.winfo_exists():
+                    self.all_apps = bids
+                    self.root.after(0, lambda b=bids: scope_cb.configure(values=["Media (/var/mobile/Media)"] + b))
+            except Exception:
+                pass
+
         scope_cb.pack(side="left", padx=(0, 6))
         ttk.Label(top, text="Path:").pack(side="left", padx=(0, 4))
         path_ent = ttk.Entry(top, textvariable=path_var)
@@ -745,76 +725,14 @@ class MediaBrowserMixin:
             return "\n".join(lines)
 
         def _query_afc_stat(remote_fp):
-            if getattr(sys, "frozen", False):
-                try:
-                    import asyncio, inspect
-                    from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp
-                    from pymobiledevice3.services.afc import AfcService
-                    udid = self.selected_udid.get()
-                    is_wifi = IOSCore.is_wifi_ip_target(udid)
-                    target = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
-                    async def _st_inproc():
-                        if is_wifi:
-                            ld0 = await create_using_tcp(target, autopair=False)
-                            uid = getattr(ld0, "udid", None) or getattr(ld0, "identifier", None)
-                            ld = await create_using_tcp(target, identifier=uid, autopair=False) if uid else ld0
-                        else:
-                            ld = create_using_usbmux(serial=target or None)
-                        if inspect.isawaitable(ld):
-                            ld = await ld
-                        afc = AfcService(ld)
-                        if hasattr(afc, "__aenter__"):
-                            async with afc as s:
-                                st = s.stat(remote_fp)
-                                if inspect.isawaitable(st):
-                                    st = await st
-                                return {k: str(v) for k, v in st.items()}
-                        st = afc.stat(remote_fp)
-                        if inspect.isawaitable(st):
-                            st = await st
-                        return {k: str(v) for k, v in st.items()}
-                    return asyncio.run(_st_inproc())
-                except Exception:
-                    return {}
-            pym, _ = _afc_base()
-            py_exe = os.path.join(os.path.dirname(pym[0]), "python")
-            if not os.path.exists(py_exe):
-                py_exe = sys.executable
             udid = self.selected_udid.get()
             is_wifi = IOSCore.is_wifi_ip_target(udid)
-            target = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
-            code = "\n".join([
-                "import asyncio, inspect, json, sys",
-                "from pymobiledevice3.lockdown import create_using_usbmux, create_using_tcp",
-                "from pymobiledevice3.services.afc import AfcService",
-                "async def main():",
-                "    if sys.argv[1] == 'wifi':",
-                    "        ld0 = await create_using_tcp(sys.argv[2], autopair=False)",
-                    "        uid = getattr(ld0, 'udid', None) or getattr(ld0, 'identifier', None)",
-                    "        ld = await create_using_tcp(sys.argv[2], identifier=uid, autopair=False) if uid else ld0",
-                    "    else:",
-                    "        ld = create_using_usbmux(serial=sys.argv[2] or None)",
-                "    if inspect.isawaitable(ld): ld = await ld",
-                "    afc = AfcService(ld)",
-                "    if hasattr(afc, '__aenter__'):",
-                "        async with afc as s:",
-                "            st = s.stat(sys.argv[3])",
-                "            if inspect.isawaitable(st): st = await st",
-                "            print(json.dumps({k: str(v) for k, v in st.items()}))",
-                "    else:",
-                "        st = afc.stat(sys.argv[3])",
-                "        if inspect.isawaitable(st): st = await st",
-                "        print(json.dumps({k: str(v) for k, v in st.items()}))",
-                "asyncio.run(main())",
-            ])
-            res = subprocess.run([py_exe, "-c", code, "wifi" if is_wifi else "usb", target, remote_fp], capture_output=True, text=True, timeout=8)
-            raw_s = (res.stdout or "").strip()
-            if raw_s.startswith("{"):
-                try:
-                    return json.loads(raw_s)
-                except Exception:
-                    pass
-            return {}
+            tgt = udid.split()[0] if is_wifi else (udid if udid and udid != "No iOS devices found" else "")
+            try:
+                res = IOSCore.fetch_afc_stat(is_wifi, tgt, remote_fp)
+                return res if isinstance(res, dict) else {}
+            except Exception:
+                return {}
 
         def preview_selected(evt=None):
             sel = lst.curselection()
@@ -856,6 +774,7 @@ class MediaBrowserMixin:
             def worker():
                 pym, tail = _afc_base()
                 tmp_dir = tempfile.mkdtemp(prefix="ios_afc_prev_")
+                self._temp_preview_dirs = getattr(self, "_temp_preview_dirs", []) + [tmp_dir]
                 scope_p = (container_var.get() or "").strip()
                 res = _run_house_arrest_op(scope_p, "pull", remote_fp, os.path.join(tmp_dir, os.path.basename(name))) if (scope_p and not scope_p.startswith("Media")) else subprocess.run(pym + ["pull", remote_fp, tmp_dir] + tail, capture_output=True, text=True, timeout=20)
                 local_fp = os.path.join(tmp_dir, os.path.basename(name))
@@ -984,7 +903,7 @@ class MediaBrowserMixin:
                             import sqlite3
                             conn = sqlite3.connect(local_fp)
                             tbls = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
-                            rows_info = [f"* {t} ({conn.execute(f'SELECT COUNT(*) FROM [{t}]').fetchone()[0]} rows)" for t in tbls[:15]]
+                            rows_info = [f"* {t} ({conn.execute(f'SELECT COUNT(*) FROM [{t.replace("]", "]]")}]').fetchone()[0]} rows)" for t in tbls[:15]]
                             conn.close()
                             preview_txt = f"SQLite Database ({len(tbls)} tables):\n" + ("\n".join(rows_info) or "(No tables)")
                         elif low.endswith((".zip", ".ipa")):
@@ -1116,7 +1035,7 @@ class MediaBrowserMixin:
                 if os.name == "nt" and "unittest" not in sys.modules:
                     os.startfile(fp)
                 else:
-                    subprocess.Popen(["xdg-open", fp])
+                    os.startfile(fp) if (os.name == "nt" and "unittest" not in sys.modules) else subprocess.Popen(["xdg-open", fp])
                 self.update_status(f"Opened {os.path.basename(fp)} with system viewer.")
             else:
                 self.update_status("Select a file first so it downloads to preview cache, then click Open.")

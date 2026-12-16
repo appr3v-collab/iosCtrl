@@ -9,7 +9,7 @@ Desktop GUI for managing iPhones and iPads on **Linux** and **Windows** using `p
 ## Key Features
 - **5-Tab Organized Workspace:** `Device & Media`, `Apps & Sideload`, `CLI & Diagnostics`, `iOS Syslog`, and `Manual` (`Ctrl+R` Refresh, `Ctrl+M` Media Browser, `Ctrl+P` Screen, `Ctrl+L` Syslog).
 - **Bilingual English & Full RTL Arabic UI (`EN / العربية`):** Right-to-Left layout mirroring, connected Arabic letter shaping, translated dialogs/tooltips, and `USER_MANUAL_AR.md`.
-- **Universal Media & File Browser (`ios_media.py`):**
+- **Universal Media & File Browser (`ios_media.py, ios_developer.py`):**
   - Scrollable full-content previews for `.AAE` (Apple Photos edit sidecar decoder), `.HEIC`, `.DNG`, `.MOV`, `.MP4`, `.PLIST`, `.SQLite`, `.PDF`, and `.ZIP`/`.IPA`.
   - Scoped **Find Here** search (searches the active folder and its subfolders) with **Stop** cancellation, **All Apps** container search, 4-column **Gallery**, **Backup PDFs / Domain Explorer**, and batch Download/Upload/Delete.
 - **USB & Wi-Fi Discovery:** Automatic USB (`usbmux`) + Bonjour/mDNS Wi-Fi discovery plus editable Wi-Fi IP entry (`192.168.x.x`).
@@ -19,6 +19,6 @@ Desktop GUI for managing iPhones and iPads on **Linux** and **Windows** using `p
 ```bash
 make run       # Launch from .venv
 make fast      # Run tests & build fast incremental --onedir binary (dist/ios-remote-fast/)
-make coverage  # Run all 102 unit tests & coverage report
+make coverage  # Run the full automated unit test suite & coverage report
 make all       # Run tests, build dist/ios-remote, and install desktop entry
 ```

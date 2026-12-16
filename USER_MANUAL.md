@@ -78,3 +78,7 @@ Run the application and test suite using the project virtual environment:
 - **Windows Setup:** Install **Apple Devices** (Microsoft Store) or **iTunes for Windows** so `Apple Mobile Device Service` (`usbmuxd`) runs in the background. Right-click `ios-remote.exe` -> **Run as administrator** when starting the iOS 17+ `Tunnel` (`wintun.dll`).
 - **Full Scrollable `.AAE` Sidecar Preview:** Selecting any `.AAE` file in `/DCIM` opens a scrollable text preview decoding the Apple Photos adjustment format, editor bundle ID, timestamp, and full zlib-compressed edit stack (`CIPhotoEffect*`, crops, lighting) without truncation.
 - **Scoped Folder Search (`Find Here` + `Stop`):** Searches inside the currently selected folder and its subfolders; click **Stop** at any time to cancel a running scan cleanly without freezing or crashing.
+
+## Automated vs. Hardware-Dependent Verification
+- **Automated (`make coverage`):** Validates core parsers, USB/Wi-Fi routing, thread-safe UI queuing, `.AAE`/media previewers, and RTL Arabic shaping across all 7 Python modules.
+- **Hardware-Dependent Manual Checks:** Live USB/Wi-Fi pairing, RemoteXPC tunnel elevation, live screen capture, and physical AFC transfers require an attached iOS device.

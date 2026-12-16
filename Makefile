@@ -16,7 +16,7 @@ test:
 	$(PYTHON) -W default -m unittest discover -v -p "test_*.py"
 
 coverage:
-	.venv/bin/coverage run --source=iphone_remote,ios_core,ios_ui,ios_specs,ios_syslog -m unittest discover -p "test_*.py"
+	.venv/bin/coverage run --source=iphone_remote,ios_core,ios_ui,ios_specs,ios_syslog,ios_media,ios_developer -m unittest discover -p "test_*.py"
 	.venv/bin/coverage report -m
 
 build: test

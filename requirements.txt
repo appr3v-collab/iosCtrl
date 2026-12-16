@@ -1,9 +1,10 @@
-pillow
-sv-ttk
 pymobiledevice3
-pyinstaller
-coverage
-tkinterdnd2
+Pillow
 pillow-heif
+sv-ttk
+tkinterdnd2
 arabic-reshaper
 python-bidi
+zeroconf
+pyinstaller
+coverage

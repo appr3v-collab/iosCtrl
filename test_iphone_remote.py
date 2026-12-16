@@ -546,7 +546,8 @@ class TestIOSPhoneController(unittest.TestCase):
             self.assertEqual(len(zips), 1)
 
 
-    def test_wireless_afc_media_browser(self):
+    @patch("ios_core.IOSCore.fetch_afc_stat", return_value={"st_size": 204800, "st_ifmt": "S_IFREG"})
+    def test_wireless_afc_media_browser(self, _mock_stat):
         self.app.selected_udid.set("192.168.3.120 (Abbass-iPhone.local)")
         def fake_afc(cmd, **kw):
             if "ls" in cmd:
@@ -578,8 +579,9 @@ class TestIOSPhoneController(unittest.TestCase):
             self.root.update_idletasks()
             self.root.update()
             self.assertTrue(any("pull" in c[0][0] for c in mock_run.call_args_list))
-            self.assertTrue(any("-c" in c[0][0] for c in mock_run.call_args_list))
+            self.assertTrue(any("afc" in c[0][0] for c in mock_run.call_args_list))
             info_box = pane.winfo_children()[1].winfo_children()[1]
+            self.root.update()
             self.assertIn("200.0 KB", info_box.get("1.0", "end"))
             self.assertIsNotNone(win._thumb_img)
             win.destroy()
