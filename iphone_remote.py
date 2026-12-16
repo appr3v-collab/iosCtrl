@@ -2746,13 +2746,79 @@ if os.name == "nt":
     subprocess.Popen = _win_no_window_popen
 
 if os.name == "nt":
+    _orig_popen = subprocess.Popen
     _orig_subproc_run = subprocess.run
+
+    class _InProcPopen:
+        def __init__(self, pym_args):
+            self.returncode = None
+            self._out_str = ""
+            self._err_str = ""
+            self._done = threading.Event()
+            self.stdout = io.StringIO("")
+            self.stderr = io.StringIO("")
+            def _worker():
+                rc, out = IOSCore.run_pymobiledevice3_inproc(pym_args)
+                self.returncode = rc
+                self._out_str = out if rc == 0 else ""
+                self._err_str = "" if rc == 0 else out
+                self.stdout = io.StringIO(self._out_str)
+                self.stderr = io.StringIO(self._err_str)
+                self._done.set()
+            threading.Thread(target=_worker, daemon=True).start()
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self, timeout=None):
+            if not self._done.wait(timeout=timeout):
+                raise subprocess.TimeoutExpired("pymobiledevice3", timeout)
+            return self.returncode
+
+        def communicate(self, input=None, timeout=None):
+            self.wait(timeout=timeout)
+            return self._out_str, self._err_str
+
+        def terminate(self):
+            self.returncode = -15
+            self._done.set()
+
+        def kill(self):
+            self.returncode = -9
+            self._done.set()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.wait()
+
+    def _extract_pym_args(cmd):
+        if getattr(sys, "frozen", False) and isinstance(cmd, (list, tuple)) and len(cmd) >= 2:
+            exe0 = os.path.normcase(os.path.abspath(str(cmd[0])))
+            fexe = os.path.normcase(os.path.abspath(str(sys.executable)))
+            if exe0 == fexe:
+                if len(cmd) >= 3 and str(cmd[1]) == "-m" and str(cmd[2]) == "pymobiledevice3":
+                    return list(cmd[3:])
+                return list(cmd[1:])
+        return None
+
+    def _win_no_window_popen(cmd, *args, **kwargs):
+        pym_args = _extract_pym_args(cmd)
+        if pym_args is not None:
+            return _InProcPopen(pym_args)
+        kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        return _orig_popen(cmd, *args, **kwargs)
+
     def _win_frozen_subproc_run(cmd, *args, **kwargs):
-        if getattr(sys, "frozen", False) and isinstance(cmd, (list, tuple)) and len(cmd) >= 3 and str(cmd[0]) == str(sys.executable) and cmd[1] == "-m" and cmd[2] == "pymobiledevice3":
-            rc, out = IOSCore.run_pymobiledevice3_inproc(list(cmd[3:]))
+        pym_args = _extract_pym_args(cmd)
+        if pym_args is not None:
+            rc, out = IOSCore.run_pymobiledevice3_inproc(pym_args)
             return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr="" if rc == 0 else out)
         kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
         return _orig_subproc_run(cmd, *args, **kwargs)
+
+    subprocess.Popen = _win_no_window_popen
     subprocess.run = _win_frozen_subproc_run
 
 def _run_cmd_portable(cmd, timeout=12):
