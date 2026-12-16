@@ -245,7 +245,15 @@ class MediaBrowserMixin:
         top = ttk.Frame(win)
         top.pack(fill="x", padx=10, pady=(10, 4))
         ttk.Label(top, text="Scope:").pack(side="left", padx=(0, 4))
-        loaded_bids = [b for b in getattr(self, "all_apps", []) if not b.startswith("com.apple.")]
+        def _extract_bid(item):
+            if isinstance(item, str):
+                return item.strip()
+            if isinstance(item, (tuple, list)) and item:
+                return str(item[0]).strip()
+            if isinstance(item, dict):
+                return str(item.get("CFBundleIdentifier") or item.get("bundle_id") or "").strip()
+            return ""
+        loaded_bids = [bid for bid in (_extract_bid(x) for x in getattr(self, "all_apps", [])) if bid and not bid.startswith("com.apple.")]
         scope_cb = ttk.Combobox(top, textvariable=container_var, width=26, values=["Media (/var/mobile/Media)"] + sorted(loaded_bids))
         def _populate_scope_apps():
             pym_base, _ = _afc_base()
@@ -680,7 +688,7 @@ class MediaBrowserMixin:
                     except Exception:
                         pass
                 if not bids:
-                    bids = [b for b in getattr(self, "all_apps", []) if not b.startswith("com.apple.")]
+                    bids = [bid for bid in (_extract_bid(x) for x in getattr(self, "all_apps", [])) if bid and not bid.startswith("com.apple.")]
                 ansi_re = re.compile(chr(27) + r"\[[0-9;]*m")
                 matches = []
                 cancelled_apps = False

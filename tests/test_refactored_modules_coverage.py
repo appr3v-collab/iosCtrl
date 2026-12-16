@@ -91,5 +91,15 @@ class TestRefactoredModulesCoverage(unittest.TestCase):
                 bwin.destroy()
 
 
+    def test_media_browser_after_load_apps_tuples(self):
+        self.app.all_apps = [("com.example.demo", "Demo App", "1.0"), ("com.apple.mobilesafari", "Safari", "17.0")]
+        with patch("iphone_remote.subprocess.run", return_value=MagicMock(returncode=0, stdout="DCIM\nDownloads\n", stderr="")),              patch("iphone_remote.threading.Thread") as mock_thr:
+            mock_thr.side_effect = lambda target, args=(), daemon=True: MagicMock(start=lambda: target(*args))
+            self.app.media_browser_dialog()
+            self.root.update()
+            mb_win = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
+            self.assertGreater(len(mb_win.winfo_children()), 2)
+            mb_win.destroy()
+
 if __name__ == "__main__":
     unittest.main()
