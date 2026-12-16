@@ -4,6 +4,13 @@ if sys.stdout is None:
     sys.stdout = open(os.devnull, "w", encoding="utf-8")
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
+if os.name == "nt":
+    import asyncio
+    import asyncio.base_events
+    import asyncio.proactor_events
+    import asyncio.selector_events
+    import asyncio.windows_events
+    import asyncio.windows_utils
 import shutil
 import json
 import zipfile

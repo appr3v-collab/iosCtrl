@@ -35,6 +35,12 @@ jobs:
         run: |
           pyinstaller --noconfirm --onefile --windowed `
             --name ios-remote `
+            --version-file win_version_info.txt `
+            --hidden-import asyncio.base_events `
+            --hidden-import asyncio.proactor_events `
+            --hidden-import asyncio.selector_events `
+            --hidden-import asyncio.windows_events `
+            --hidden-import asyncio.windows_utils `
             --collect-all sv_ttk `
             --collect-all tkinterdnd2 `
             --collect-all pillow_heif `
