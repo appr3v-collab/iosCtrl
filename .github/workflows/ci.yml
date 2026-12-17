@@ -32,5 +32,5 @@ jobs:
 
       - name: Run all unit tests with coverage under Xvfb
         run: |
-          xvfb-run -a python -m coverage run --source=iphone_remote,ios_core,ios_ui,ios_specs,ios_syslog -m unittest discover -v -p "test_*.py"
+          xvfb-run -a python -m coverage run --source=iphone_remote,ios_core,ios_ui,ios_specs,ios_syslog,ios_media,ios_developer -m unittest discover -v -p "test_*.py"
           python -m coverage report -m
