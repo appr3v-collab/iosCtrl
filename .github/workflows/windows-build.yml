@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -64,8 +66,9 @@ jobs:
           name: ios-remote-windows-portable
           path: dist/ios-remote.exe
 
-      - name: Attach ios-remote.exe to GitHub Release v1.3.0
+      - name: Attach ios-remote.exe to the published GitHub Release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.3.0 dist/ios-remote.exe --clobber
+          gh release upload "${{ github.event.release.tag_name }}" dist/ios-remote.exe --clobber
