@@ -63,7 +63,7 @@ class IOSCore:
             ) as stream:
                 temp_path = stream.name
                 json.dump(data, stream, indent=2, ensure_ascii=False)
-                stream.write("\\n")
+                stream.write("\n")
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temp_path, target)
