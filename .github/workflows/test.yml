@@ -1,15 +1,24 @@
-name: Run iOS Controller Tests
+name: Legacy Test Workflow (Manual)
+
 on:
-  push:
-    branches: [ main ]
+  workflow_dispatch:
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
-      - run: pip install -r requirements.txt
-      - run: xvfb-run -a coverage run --source=iphone_remote,ios_core,ios_ui -m unittest discover -v -p "test_*.py" && coverage report -m
+      - name: Install Tkinter and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install pillow pillow-heif pymobiledevice3 coverage
+      - name: Run full unit suite
+        run: |
+          xvfb-run -a python -m coverage run --source=iphone_remote,ios_core,ios_ui,ios_specs,ios_syslog,ios_media,ios_developer -m unittest discover -v -p "test_*.py"
+          python -m coverage report -m

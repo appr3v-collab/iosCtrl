@@ -55,9 +55,18 @@ class TestReliabilityAndSecurity(unittest.TestCase):
     def test_atomic_config_save_and_error_reporting(self):
         with tempfile.TemporaryDirectory() as td:
             cfg_file = os.path.join(td, "sub", "config.json")
-            core = IOSCore()
-            core.config_path = __import__("pathlib").Path(cfg_file)
+            core = IOSCore(cfg_file=cfg_file)
             core.save_config({"theme": "light", "ui_lang": "ar"})
+            self.assertTrue(os.path.isfile(cfg_file))
+            self.assertEqual(core.load_config()["theme"], "light")
+            self.assertEqual(core.load_config()["macros"], [])
+
+            # A failed replacement must leave the last valid file intact.
+            previous = open(cfg_file, encoding="utf-8").read()
+            with patch("ios_core.os.replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    core.save_config({"theme": "dark"})
+            self.assertEqual(open(cfg_file, encoding="utf-8").read(), previous)
             self.assertEqual(core.load_config()["theme"], "light")
 
             with patch.object(self.app.core, "save_config", side_effect=OSError("disk full")):

@@ -591,6 +591,9 @@ class IOSPhoneController(DeveloperToolsMixin, MediaBrowserMixin, UserManualMixin
         self.root.after(200, self.refresh_devices)
         self.root.after(2000, self.poll_telemetry)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        # Queue polling is scheduled only by the Tk main thread. Worker threads
+        # must never call root.after() or otherwise enter Tcl/Tk.
+        self.root.after(25, self._poll_ui_queue)
 
     def save_config(self):
         try:
@@ -729,6 +732,16 @@ class IOSPhoneController(DeveloperToolsMixin, MediaBrowserMixin, UserManualMixin
             except tk.TclError:
                 pass
 
+    def _poll_ui_queue(self):
+        """Drain worker callbacks on Tk's main thread and reschedule polling."""
+        if getattr(self, "is_closing", False):
+            return
+        self.flush_ui_queue()
+        try:
+            self.root.after(25, self._poll_ui_queue)
+        except tk.TclError:
+            pass
+
     def _ui_call(self, fn, *args, **kwargs):
         if getattr(self, "is_closing", False):
             return
@@ -741,11 +754,8 @@ class IOSPhoneController(DeveloperToolsMixin, MediaBrowserMixin, UserManualMixin
         if not hasattr(self, "_ui_queue"):
             from collections import deque
             self._ui_queue = deque()
+        # deque append is safe for this producer path; only the UI thread drains.
         self._ui_queue.append((fn, args, kwargs))
-        try:
-            self.root.after(0, self.flush_ui_queue)
-        except Exception:
-            pass
 
     def _cleanup_temp_dirs(self):
         for d in list(getattr(self, "_temp_preview_dirs", [])):

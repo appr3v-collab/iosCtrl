@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 
 class IOSCore:
     """Stateless & config-aware helper layer for libimobiledevice & pymobiledevice3."""
@@ -18,25 +19,61 @@ class IOSCore:
         self.cfg_file = cfg_file or os.path.expanduser("~/.ios_remote_cfg.json")
 
     def load_config(self):
+        """Load validated settings, falling back safely when the file is invalid."""
         cfg = dict(self.DEFAULT_CFG)
         cfg["macros"] = []
-        if os.path.exists(self.cfg_file):
+        try:
+            with open(self.cfg_file, encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                return cfg
+            theme = data.get("theme", cfg["theme"])
+            if isinstance(theme, str) and theme:
+                cfg["theme"] = theme
             try:
-                with open(self.cfg_file, encoding="utf-8") as f:
-                    data = json.load(f)
-                cfg["theme"] = data.get("theme", "dark")
-                cfg["sash_pos"] = int(data.get("sash_pos", 560))
-                cfg["macros"] = list(data.get("macros", []))
-            except Exception:
+                cfg["sash_pos"] = int(data.get("sash_pos", cfg["sash_pos"]))
+            except (TypeError, ValueError):
                 pass
+            macros = data.get("macros", [])
+            if isinstance(macros, list):
+                cfg["macros"] = macros
+        except FileNotFoundError:
+            pass
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            # Preserve safe defaults; callers can still start if settings are damaged.
+            pass
         return cfg
 
     def save_config(self, data):
+        """Atomically persist settings; propagate failures to the caller."""
+        if not isinstance(data, dict):
+            raise TypeError("Configuration must be a dictionary.")
+        target = os.fspath(self.cfg_file)
+        parent = os.path.dirname(os.path.abspath(target))
+        os.makedirs(parent, exist_ok=True)
+        temp_path = None
         try:
-            with open(self.cfg_file, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
-        except Exception:
-            pass
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=parent,
+                prefix=f".{os.path.basename(target)}.",
+                suffix=".tmp",
+                delete=False,
+            ) as stream:
+                temp_path = stream.name
+                json.dump(data, stream, indent=2, ensure_ascii=False)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp_path, target)
+            temp_path = None
+        finally:
+            if temp_path is not None:
+                try:
+                    os.unlink(temp_path)
+                except FileNotFoundError:
+                    pass
 
     @staticmethod
     async def _open_lockdown(is_wifi: bool, target: str):
